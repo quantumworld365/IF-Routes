@@ -1,3 +1,4 @@
+```html
 <!DOCTYPE html>
 <html lang="en" class="dark">
 <head>
@@ -64,6 +65,33 @@
       border-color: #22d3ee;
       box-shadow: 0 0 0 1px rgba(34, 211, 238, 0.45), 0 12px 28px rgba(6, 182, 212, 0.14);
     }
+    .aircraft-card {
+      background: linear-gradient(165deg, rgba(16, 25, 40, 0.96) 0%, rgba(9, 14, 24, 0.99) 100%);
+      border: 1px solid rgba(30, 45, 69, 0.92);
+      transition: transform 0.18s ease, border-color 0.18s ease, box-shadow 0.18s ease;
+    }
+    .aircraft-card:hover {
+      border-color: rgba(34, 211, 238, 0.5);
+    }
+    .aircraft-card.expanded {
+      border-color: rgba(34, 211, 238, 0.75);
+      box-shadow: 0 0 0 1px rgba(34, 211, 238, 0.35), 0 16px 36px rgba(6, 182, 212, 0.12);
+    }
+    .blueprint-backdrop {
+      background-color: #070d18;
+      background-image:
+        linear-gradient(to right, rgba(34, 211, 238, 0.06) 1px, transparent 1px),
+        linear-gradient(to bottom, rgba(34, 211, 238, 0.06) 1px, transparent 1px),
+        radial-gradient(circle at 50% 55%, rgba(34, 211, 238, 0.12), transparent 68%);
+      background-size: 18px 18px, 18px 18px, 100% 100%;
+    }
+    .bottom-nav-glass {
+      background: rgba(8, 13, 22, 0.92);
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+      border-top: 1px solid rgba(51, 65, 85, 0.65);
+      box-shadow: 0 -10px 30px rgba(0, 0, 0, 0.55);
+    }
     #mapContainer {
       width: 100%;
       height: 360px;
@@ -102,10 +130,10 @@
     }
   </style>
 </head>
-<body class="min-h-screen flex flex-col selection:bg-cyan-500/30 selection:text-cyan-200">
+<body class="min-h-screen flex flex-col pb-24 selection:bg-cyan-500/30 selection:text-cyan-200">
 
   <!-- Toast Notification Banner (Replaces alert()) -->
-  <div id="toastBanner" class="fixed bottom-4 right-4 z-50 hidden max-w-sm rounded-xl border border-cyan-500/40 bg-slate-900/95 px-4 py-3 text-sm text-slate-100 shadow-2xl backdrop-blur-md flex items-center gap-3">
+  <div id="toastBanner" class="fixed bottom-20 right-4 z-50 hidden max-w-sm rounded-xl border border-cyan-500/40 bg-slate-900/95 px-4 py-3 text-sm text-slate-100 shadow-2xl backdrop-blur-md flex items-center gap-3">
     <span id="toastDot" class="h-2.5 w-2.5 rounded-full bg-cyan-400 shrink-0"></span>
     <span id="toastMessage" class="font-medium"></span>
   </div>
@@ -116,26 +144,26 @@
       <div class="flex flex-wrap items-center justify-between gap-3">
         <!-- Brand & Status -->
         <div class="flex items-center gap-3">
-          <div class="flex h-10 w-10 items-center justify-center rounded-xl border border-cyan-400/30 bg-cyan-500/10 text-cyan-300 font-mono-tech font-bold text-base shadow-inner">
+          <div id="headerBadgeIcon" class="flex h-10 w-10 items-center justify-center rounded-xl border border-cyan-400/30 bg-cyan-500/10 text-cyan-300 font-mono-tech font-bold text-base shadow-inner">
             LH+
           </div>
           <div>
             <div class="flex items-center gap-2 flex-wrap">
-              <h1 class="text-base sm:text-lg font-bold tracking-tight text-white">
+              <h1 id="headerMainTitle" class="text-base sm:text-lg font-bold tracking-tight text-white">
                 IFVA LONG-HAUL FLIGHT HUB
               </h1>
-              <span class="rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 font-mono-tech text-[11px] font-semibold text-emerald-300">
+              <span id="headerStatusPill" class="rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 font-mono-tech text-[11px] font-semibold text-emerald-300">
                 13h+ DISPATCH
               </span>
             </div>
-            <p class="text-xs text-slate-400">
+            <p id="headerSubtitle" class="text-xs text-slate-400">
               Active VAs: Air India Virtual • IF Philippines Group • China Southern VA (+ Real-World 13h+)
             </p>
           </div>
         </div>
 
-        <!-- Actions: Add Custom Route & Reset -->
-        <div class="flex items-center gap-2 w-full sm:w-auto justify-end">
+        <!-- Contextual Header Actions -->
+        <div id="routesHeaderActions" class="flex items-center gap-2 w-full sm:w-auto justify-end">
           <button
             id="openAddModalBtn"
             type="button"
@@ -153,10 +181,28 @@
             Reset
           </button>
         </div>
+
+        <div id="aircraftHeaderActions" class="hidden items-center gap-2 w-full sm:w-auto justify-end">
+          <button
+            id="openAddAircraftModalBtn"
+            type="button"
+            class="inline-flex items-center justify-center gap-1.5 rounded-xl border border-cyan-400/40 bg-cyan-500/15 px-3.5 py-2 text-xs sm:text-sm font-semibold text-cyan-200 hover:bg-cyan-500/25 active:scale-[0.99] transition cursor-pointer"
+          >
+            <span>+ Add Aircraft</span>
+            <span class="hidden md:inline text-cyan-300/75 text-xs">(Naya Aircraft)</span>
+          </button>
+          <button
+            id="collapseAllAircraftBtn"
+            type="button"
+            class="inline-flex items-center justify-center rounded-xl border border-slate-700 bg-slate-800/70 px-3 py-2 text-xs font-medium text-slate-300 hover:bg-slate-800 hover:text-white transition cursor-pointer"
+          >
+            Collapse All
+          </button>
+        </div>
       </div>
 
-      <!-- Compact Telemetry Summary Strip -->
-      <div class="mt-3 grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
+      <!-- Compact Telemetry Summary Strip (Routes Tab) -->
+      <div id="routesTelemetryStrip" class="mt-3 grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
         <div class="rounded-lg border border-slate-800/80 bg-slate-900/60 px-3 py-1.5 flex items-center justify-between">
           <span class="text-slate-400">Matching Flights</span>
           <span id="statCount" class="font-mono-tech font-bold text-cyan-300 text-sm">0</span>
@@ -174,11 +220,31 @@
           <span id="statSelected" class="font-mono-tech font-bold text-slate-200 truncate max-w-[110px]">NONE</span>
         </div>
       </div>
+
+      <!-- Compact Telemetry Summary Strip (Aircraft Tab) -->
+      <div id="aircraftTelemetryStrip" class="hidden mt-3 grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
+        <div class="rounded-lg border border-slate-800/80 bg-slate-900/60 px-3 py-1.5 flex items-center justify-between">
+          <span class="text-slate-400">Fleet Types</span>
+          <span id="acStatCount" class="font-mono-tech font-bold text-cyan-300 text-sm">9</span>
+        </div>
+        <div class="rounded-lg border border-slate-800/80 bg-slate-900/60 px-3 py-1.5 flex items-center justify-between">
+          <span class="text-slate-400">Longest Range</span>
+          <span id="acStatMaxRange" class="font-mono-tech font-bold text-emerald-300 text-sm">8,700 NM</span>
+        </div>
+        <div class="rounded-lg border border-slate-800/80 bg-slate-900/60 px-3 py-1.5 flex items-center justify-between">
+          <span class="text-slate-400">Heaviest MTOW</span>
+          <span id="acStatMaxMtow" class="font-mono-tech font-bold text-amber-300 text-sm">575,000 kg</span>
+        </div>
+        <div class="rounded-lg border border-slate-800/80 bg-slate-900/60 px-3 py-1.5 flex items-center justify-between">
+          <span class="text-slate-400">Expanded Card</span>
+          <span id="acStatExpanded" class="font-mono-tech font-bold text-slate-200 truncate max-w-[110px]">NONE</span>
+        </div>
+      </div>
     </div>
   </header>
 
-  <!-- Main Content -->
-  <main class="mx-auto w-full max-w-7xl flex-1 px-3 sm:px-6 py-4 space-y-4">
+  <!-- Main Content: SECTION 1 - ROUTES VIEW -->
+  <main id="routesViewSection" class="mx-auto w-full max-w-7xl flex-1 px-3 sm:px-6 py-4 space-y-4">
 
     <!-- Filter & Search Control Deck -->
     <section class="glass-panel rounded-2xl p-3.5 sm:p-4 space-y-3.5">
@@ -334,10 +400,101 @@
     </div>
   </main>
 
-  <!-- Footer -->
-  <footer class="mt-8 border-t border-slate-800/80 bg-[#06090f] py-4 px-3 sm:px-6 text-center text-xs text-slate-500">
-    IFVA Long-Haul Flight Hub • Active Roster: Air India Virtual, Infinite Flight Philippines Group, China Southern Airlines VA + Real-World 13h+ Reference
-  </footer>
+  <!-- Main Content: SECTION 2 - AIRCRAFT PERFORMANCE & FLEET SPECS VIEW -->
+  <section id="aircraftViewSection" class="hidden mx-auto w-full max-w-7xl flex-1 px-3 sm:px-6 py-4 space-y-4">
+
+    <!-- Aircraft Filter & Search Deck -->
+    <div class="glass-panel rounded-2xl p-3.5 sm:p-4 space-y-3">
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <!-- Manufacturer Quick Pills -->
+        <div class="space-y-1.5">
+          <span class="block text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+            Manufacturer &amp; Category Filter
+          </span>
+          <div id="acManufacturerPills" class="flex flex-wrap gap-1.5">
+            <button type="button" data-mfg="ALL" class="ac-mfg-pill rounded-lg border px-3 py-1.5 font-mono-tech text-xs font-semibold transition cursor-pointer">All (9)</button>
+            <button type="button" data-mfg="Airbus" class="ac-mfg-pill rounded-lg border px-3 py-1.5 font-mono-tech text-xs font-semibold transition cursor-pointer">Airbus</button>
+            <button type="button" data-mfg="Boeing" class="ac-mfg-pill rounded-lg border px-3 py-1.5 font-mono-tech text-xs font-semibold transition cursor-pointer">Boeing</button>
+            <button type="button" data-mfg="WIDEBODY" class="ac-mfg-pill rounded-lg border px-3 py-1.5 font-mono-tech text-xs font-semibold transition cursor-pointer">Widebody Long-Haul</button>
+            <button type="button" data-mfg="NARROWBODY" class="ac-mfg-pill rounded-lg border px-3 py-1.5 font-mono-tech text-xs font-semibold transition cursor-pointer">Narrowbody</button>
+          </div>
+        </div>
+
+        <!-- Search Input -->
+        <div class="relative w-full sm:w-72">
+          <input
+            id="acSearchInput"
+            type="text"
+            placeholder="Search A350, 777, 787, 737 MAX..."
+            class="w-full rounded-xl border border-slate-700/90 bg-slate-900/90 pl-3.5 pr-8 py-2 text-xs sm:text-sm text-slate-100 placeholder-slate-500 focus:border-cyan-400 focus:outline-none"
+          />
+          <button
+            id="acClearSearchBtn"
+            type="button"
+            aria-label="Clear aircraft search"
+            class="hidden absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white text-xs px-1 cursor-pointer"
+          >
+            ✕
+          </button>
+        </div>
+      </div>
+
+      <div class="flex items-center justify-between text-[11px] text-slate-400 pt-2 border-t border-slate-800/80">
+        <span>Tap any aircraft card to expand MTOW, MLW, Runway Length, Flap Limits ($V_{FE}$), &amp; IF Ops</span>
+        <span id="acResultsCountLabel" class="font-mono-tech text-cyan-300">9 AIRCRAFT</span>
+      </div>
+    </div>
+
+    <!-- Aircraft Cards Grid -->
+    <div id="aircraftCardsGrid" class="grid grid-cols-1 md:grid-cols-2 gap-4 items-start"></div>
+
+    <!-- Empty Aircraft State -->
+    <div id="acEmptyState" class="hidden glass-panel rounded-2xl p-8 text-center space-y-2">
+      <p class="font-mono-tech text-sm font-semibold text-amber-300">NO AIRCRAFT MATCH CURRENT FILTER</p>
+      <p class="text-xs text-slate-400 max-w-md mx-auto">
+        Reset the manufacturer filter or clear your search query to view all fleet performance cards.
+      </p>
+      <button
+        id="acResetFilterBtn"
+        type="button"
+        class="mt-2 inline-flex items-center rounded-xl border border-cyan-400/40 bg-cyan-500/15 px-4 py-2 text-xs font-semibold text-cyan-200 hover:bg-cyan-500/25 cursor-pointer"
+      >
+        Show All Aircraft
+      </button>
+    </div>
+
+  </section>
+
+  <!-- Fixed Bottom Navigation Bar (Routes | Aircraft) -->
+  <nav aria-label="Primary Workspace Navigation" class="bottom-nav-glass fixed bottom-0 inset-x-0 z-40">
+    <div class="mx-auto max-w-md px-4 py-2 grid grid-cols-2 gap-2">
+      <button
+        id="navTabRoutes"
+        type="button"
+        data-tab="routes"
+        class="bottom-nav-btn flex flex-col items-center justify-center gap-1 rounded-xl py-1.5 px-3 text-xs font-semibold transition cursor-pointer"
+      >
+        <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <circle cx="6" cy="19" r="3"></circle>
+          <path d="M9 19h8.5a3.5 3.5 0 0 0 0-7h-11a3.5 3.5 0 0 1 0-7H15"></path>
+          <circle cx="18" cy="5" r="3"></circle>
+        </svg>
+        <span>Routes</span>
+      </button>
+
+      <button
+        id="navTabAircraft"
+        type="button"
+        data-tab="aircraft"
+        class="bottom-nav-btn flex flex-col items-center justify-center gap-1 rounded-xl py-1.5 px-3 text-xs font-semibold transition cursor-pointer"
+      >
+        <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M17.8 19.2 16 11l3.5-3.5C21 6 21.5 4 21 3c-1-.5-3 0-4.5 1.5L13 8 4.8 6.2c-.5-.1-.9.1-1.1.5l-.3.5c-.2.5-.1 1 .3 1.3L9 12l-2 3H4l-1 1 3 2 2 3 1-1v-3l3-2 3.5 5.3c.3.4.8.5 1.3.3l.5-.2c.4-.3.6-.7.5-1.2z"></path>
+        </svg>
+        <span>Aircraft Info</span>
+      </button>
+    </div>
+  </nav>
 
   <!-- Add / Manage Custom Route Modal -->
   <div id="customRouteModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/75 p-3 sm:p-4 backdrop-blur-sm">
@@ -468,18 +625,420 @@
     </div>
   </div>
 
+  <!-- Add Custom Aircraft Modal -->
+  <div id="customAircraftModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/75 p-3 sm:p-4 backdrop-blur-sm">
+    <div class="w-full max-w-xl max-h-[92vh] overflow-y-auto rounded-2xl border border-slate-700 bg-[#0d1420] p-4 sm:p-6 shadow-2xl">
+      <div class="flex items-center justify-between border-b border-slate-800 pb-3 mb-4">
+        <div>
+          <h3 class="text-base font-bold text-white">Add Aircraft Performance Card</h3>
+          <p class="text-xs text-slate-400">Saved locally in your browser (localStorage) for quick cockpit reference</p>
+        </div>
+        <button
+          id="closeAircraftModalBtn"
+          type="button"
+          class="rounded-lg border border-slate-700 bg-slate-800 px-2.5 py-1 text-xs font-semibold text-slate-300 hover:text-white cursor-pointer"
+        >
+          ✕ Close
+        </button>
+      </div>
+
+      <form id="customAircraftForm" class="space-y-3 text-xs sm:text-sm">
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <div>
+            <label class="block text-xs font-semibold text-slate-300 mb-1">Manufacturer *</label>
+            <select id="caMfg" required class="w-full rounded-xl border border-slate-700 bg-slate-900 px-3 py-2 text-slate-100 focus:border-cyan-400 focus:outline-none">
+              <option value="Airbus">Airbus</option>
+              <option value="Boeing">Boeing</option>
+              <option value="Other">Other</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-300 mb-1">Aircraft Model *</label>
+            <input id="caName" type="text" required placeholder="e.g. Boeing 747-8I" class="w-full rounded-xl border border-slate-700 bg-slate-900 px-3 py-2 text-slate-100 focus:border-cyan-400 focus:outline-none" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-300 mb-1">ICAO Type Code *</label>
+            <input id="caIcao" type="text" required maxlength="4" placeholder="B748" class="w-full rounded-xl border border-slate-700 bg-slate-900 px-3 py-2 font-mono-tech uppercase text-slate-100 focus:border-cyan-400 focus:outline-none" />
+          </div>
+        </div>
+
+        <div class="grid grid-cols-2 sm:grid-cols-3 gap-3">
+          <div>
+            <label class="block text-xs font-semibold text-slate-300 mb-1">Body Type *</label>
+            <select id="caBody" required class="w-full rounded-xl border border-slate-700 bg-slate-900 px-3 py-2 text-slate-100 focus:border-cyan-400 focus:outline-none">
+              <option value="WIDEBODY">Widebody</option>
+              <option value="NARROWBODY">Narrowbody</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-300 mb-1">Wake / Approach Cat *</label>
+            <input id="caCategory" type="text" required placeholder="Heavy / Cat D" class="w-full rounded-xl border border-slate-700 bg-slate-900 px-3 py-2 text-slate-100 focus:border-cyan-400 focus:outline-none" />
+          </div>
+          <div class="col-span-2 sm:col-span-1">
+            <label class="block text-xs font-semibold text-slate-300 mb-1">Passengers *</label>
+            <input id="caPax" type="text" required placeholder="410 – 467" class="w-full rounded-xl border border-slate-700 bg-slate-900 px-3 py-2 font-mono-tech text-slate-100 focus:border-cyan-400 focus:outline-none" />
+          </div>
+        </div>
+
+        <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+          <div>
+            <label class="block text-[11px] text-slate-400 mb-1">MTOW *</label>
+            <input id="caMtow" type="text" required placeholder="447,700 kg" class="w-full rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-1.5 font-mono-tech text-slate-100 focus:border-cyan-400 focus:outline-none" />
+          </div>
+          <div>
+            <label class="block text-[11px] text-slate-400 mb-1">MLW *</label>
+            <input id="caMlw" type="text" required placeholder="312,072 kg" class="w-full rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-1.5 font-mono-tech text-slate-100 focus:border-cyan-400 focus:outline-none" />
+          </div>
+          <div>
+            <label class="block text-[11px] text-slate-400 mb-1">Max Range (NM) *</label>
+            <input id="caRangeNm" type="number" required placeholder="7730" class="w-full rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-1.5 font-mono-tech text-slate-100 focus:border-cyan-400 focus:outline-none" />
+          </div>
+          <div>
+            <label class="block text-[11px] text-slate-400 mb-1">Service Ceiling *</label>
+            <input id="caCeiling" type="text" required placeholder="43,100 ft" class="w-full rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-1.5 font-mono-tech text-slate-100 focus:border-cyan-400 focus:outline-none" />
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+          <div>
+            <label class="block text-[11px] text-slate-400 mb-1">Cruise Speed *</label>
+            <input id="caCruise" type="text" required placeholder="M 0.855 (493 kt)" class="w-full rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-1.5 font-mono-tech text-slate-100 focus:border-cyan-400 focus:outline-none" />
+          </div>
+          <div>
+            <label class="block text-[11px] text-slate-400 mb-1">Takeoff Runway (MTOW) *</label>
+            <input id="caTakeoffRwy" type="text" required placeholder="10,200 ft (3,110 m)" class="w-full rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-1.5 font-mono-tech text-slate-100 focus:border-cyan-400 focus:outline-none" />
+          </div>
+          <div>
+            <label class="block text-[11px] text-slate-400 mb-1">Landing Runway (MLW) *</label>
+            <input id="caLandingRwy" type="text" required placeholder="6,800 ft (2,070 m)" class="w-full rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-1.5 font-mono-tech text-slate-100 focus:border-cyan-400 focus:outline-none" />
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+          <div>
+            <label class="block text-[11px] text-slate-400 mb-1">Flap Speed Limits ($V_{FE}$) *</label>
+            <input id="caFlaps" type="text" required placeholder="F1: 280kt, F5: 250kt, F10: 230kt, F20: 210kt, F25: 195kt, F30: 180kt" class="w-full rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-1.5 font-mono-tech text-slate-100 focus:border-cyan-400 focus:outline-none" />
+          </div>
+          <div>
+            <label class="block text-[11px] text-slate-400 mb-1">Vref &amp; Gear Limits *</label>
+            <input id="caLimits" type="text" required placeholder="Vref: ~145 kt | Vlo/Vle: 270/320 kt" class="w-full rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-1.5 font-mono-tech text-slate-100 focus:border-cyan-400 focus:outline-none" />
+          </div>
+        </div>
+
+        <div>
+          <label class="block text-[11px] text-slate-400 mb-1">Infinite Flight Pilot Tips</label>
+          <input id="caNotes" type="text" placeholder="Flare at 30ft, autobrake 2/3, step climb every 4h..." class="w-full rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-1.5 text-slate-100 focus:border-cyan-400 focus:outline-none" />
+        </div>
+
+        <div class="flex items-center justify-between gap-3 pt-2 border-t border-slate-800">
+          <button
+            id="clearCustomAircraftBtn"
+            type="button"
+            class="rounded-xl border border-rose-500/30 bg-rose-500/10 px-3 py-2 text-xs font-semibold text-rose-300 hover:bg-rose-500/20 cursor-pointer"
+          >
+            Clear Custom Aircraft
+          </button>
+          <button
+            type="submit"
+            class="rounded-xl border border-cyan-400/50 bg-cyan-500 px-4 py-2 text-xs sm:text-sm font-bold text-slate-950 hover:bg-cyan-400 transition cursor-pointer"
+          >
+            Save Aircraft
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+
   <script>
     /**
-     * IFVA Long-Haul Flight Hub
-     * Curated catalog strictly using active VAs requested by the user:
-     * - Air India Virtual
-     * - Infinite Flight Philippines Group
-     * - China Southern Airlines VA
-     * - Real-World Long-Haul (13h+ reference flights)
-     * ANA, Air France, and KLM are intentionally excluded as VAs.
+     * IFVA Long-Haul Flight Hub & Fleet Specs
+     * Includes:
+     * 1. Active VA & Real-World 13h+ Route Dispatcher (Routes Tab)
+     * 2. Detailed Aircraft Performance & Flap/Runway Reference (Aircraft Tab)
      */
 
     const STORAGE_KEY_CUSTOM_ROUTES = 'ifva_lh_custom_routes_v1';
+    const STORAGE_KEY_CUSTOM_AIRCRAFT = 'ifva_lh_custom_aircraft_v1';
+
+    // Curated Fleet Performance Database (User's 9 Core Aircraft)
+    const BASE_AIRCRAFT = [
+      {
+        id: 'ac-a320neo',
+        manufacturer: 'Airbus',
+        name: 'Airbus A320neo',
+        icaoCode: 'A20N',
+        bodyType: 'NARROWBODY',
+        silhouetteType: 'narrow_sharklet',
+        engines: '2× CFM LEAP-1A / PW1127G',
+        wakeCategory: 'Medium (M) • Approach Cat C',
+        passengers: '150 – 180 (2-Class) | Max 194',
+        mtow: '79,000 kg (174,165 lbs)',
+        mlw: '67,400 kg (148,592 lbs)',
+        rangeNm: 3400,
+        rangeKm: '6,300 km',
+        cruiseSpeed: 'Mach 0.78 (450 KTAS)',
+        maxSpeed: 'VMO 350 kt / MMO 0.82',
+        ceiling: '39,800 ft (FL398)',
+        takeoffRunway: '6,400 ft (1,950 m) @ MTOW, SL, ISA',
+        landingRunway: '4,750 ft (1,450 m) @ MLW',
+        vrefApprox: '132 – 138 kt (Conf Full)',
+        gearLimits: 'VLO Ext: 250 kt | VLO Ret: 220 kt | VLE: 280 kt',
+        flaps: [
+          { detent: 'Conf 1', limit: '230 kt', usage: 'Initial approach / holding slats' },
+          { detent: 'Conf 1+F', limit: '215 kt', usage: 'Standard takeoff configuration' },
+          { detent: 'Conf 2', limit: '200 kt', usage: 'Intermediate approach / flap takeoff' },
+          { detent: 'Conf 3', limit: '185 kt', usage: 'Approach & gusty/short landing' },
+          { detent: 'Conf Full', limit: '177 kt', usage: 'Standard final landing configuration' }
+        ],
+        ifTips: 'Start flare gently around 30 ft RA (~2–3° pitch up); avoid floating to stay inside touchdown zone. Autobrake LO for long runways, MED for <6,500 ft.'
+      },
+      {
+        id: 'ac-a321neo',
+        manufacturer: 'Airbus',
+        name: 'Airbus A321neo',
+        icaoCode: 'A21N',
+        bodyType: 'NARROWBODY',
+        silhouetteType: 'narrow_stretch',
+        engines: '2× CFM LEAP-1A / PW1133G',
+        wakeCategory: 'Medium (M) • Approach Cat C',
+        passengers: '180 – 220 (2-Class) | Max 244',
+        mtow: '97,000 kg (213,848 lbs)',
+        mlw: '79,200 kg (174,606 lbs)',
+        rangeNm: 4000,
+        rangeKm: '7,400 km',
+        cruiseSpeed: 'Mach 0.78 (450 KTAS)',
+        maxSpeed: 'VMO 350 kt / MMO 0.82',
+        ceiling: '39,800 ft (FL398)',
+        takeoffRunway: '7,800 ft (2,380 m) @ MTOW, SL, ISA',
+        landingRunway: '5,400 ft (1,650 m) @ MLW',
+        vrefApprox: '140 – 146 kt (Conf Full)',
+        gearLimits: 'VLO Ext: 250 kt | VLO Ret: 220 kt | VLE: 280 kt',
+        flaps: [
+          { detent: 'Conf 1', limit: '235 kt', usage: 'Initial approach / clean-to-slat' },
+          { detent: 'Conf 1+F', limit: '225 kt', usage: 'Standard takeoff / early approach' },
+          { detent: 'Conf 2', limit: '215 kt', usage: 'High-weight takeoff / approach' },
+          { detent: 'Conf 3', limit: '195 kt', usage: 'Final intercept / crosswind landing' },
+          { detent: 'Conf Full', limit: '190 kt', usage: 'Standard landing detent' }
+        ],
+        ifTips: 'Stretched fuselage increases tailstrike risk: rotate smoothly at ~2.5–3°/sec to max 10° initially on takeoff, and keep landing pitch under 6.5°.'
+      },
+      {
+        id: 'ac-a350-900',
+        manufacturer: 'Airbus',
+        name: 'Airbus A350-900',
+        icaoCode: 'A359',
+        bodyType: 'WIDEBODY',
+        silhouetteType: 'wide_a350',
+        engines: '2× Rolls-Royce Trent XWB-84',
+        wakeCategory: 'Heavy (H) • Approach Cat C/D',
+        passengers: '300 – 350 (3-Class) | Max 440',
+        mtow: '280,000 kg (617,294 lbs)',
+        mlw: '207,000 kg (456,357 lbs)',
+        rangeNm: 8100,
+        rangeKm: '15,000 km',
+        cruiseSpeed: 'Mach 0.85 (488 KTAS)',
+        maxSpeed: 'VMO 340 kt / MMO 0.89',
+        ceiling: '43,100 ft (FL431)',
+        takeoffRunway: '8,530 ft (2,600 m) @ MTOW, SL, ISA',
+        landingRunway: '6,560 ft (2,000 m) @ MLW',
+        vrefApprox: '136 – 143 kt (Conf Full)',
+        gearLimits: 'VLO Ext: 250 kt | VLO Ret: 220 kt | VLE: 280 kt',
+        flaps: [
+          { detent: 'Conf 1', limit: '255 kt', usage: 'Initial descent / holding slats' },
+          { detent: 'Conf 1+F', limit: '240 kt', usage: 'Standard takeoff configuration' },
+          { detent: 'Conf 2', limit: '220 kt', usage: 'Heavy takeoff / approach base' },
+          { detent: 'Conf 3', limit: '212 kt', usage: 'Approach & gusty landing' },
+          { detent: 'Conf Full', limit: '186 kt', usage: 'Standard full-flap landing' }
+        ],
+        ifTips: 'Primary long-haul workhorse for Air India, PAL & China Southern. Initial cruise FL330–FL350 at high MTOW, stepping up to FL390–FL410 as fuel burns.'
+      },
+      {
+        id: 'ac-a350-1000',
+        manufacturer: 'Airbus',
+        name: 'Airbus A350-1000',
+        icaoCode: 'A35K',
+        bodyType: 'WIDEBODY',
+        silhouetteType: 'wide_a350k',
+        engines: '2× Rolls-Royce Trent XWB-97',
+        wakeCategory: 'Heavy (H) • Approach Cat D',
+        passengers: '350 – 410 (3-Class) | Max 480',
+        mtow: '319,000 kg (703,274 lbs)',
+        mlw: '236,000 kg (520,291 lbs)',
+        rangeNm: 8700,
+        rangeKm: '16,100 km',
+        cruiseSpeed: 'Mach 0.85 (488 KTAS)',
+        maxSpeed: 'VMO 340 kt / MMO 0.89',
+        ceiling: '43,100 ft (FL431)',
+        takeoffRunway: '9,020 ft (2,750 m) @ MTOW, SL, ISA',
+        landingRunway: '6,890 ft (2,100 m) @ MLW',
+        vrefApprox: '142 – 149 kt (Conf Full)',
+        gearLimits: 'VLO Ext: 250 kt | VLO Ret: 220 kt | VLE: 280 kt',
+        flaps: [
+          { detent: 'Conf 1', limit: '255 kt', usage: 'Initial approach / slats' },
+          { detent: 'Conf 1+F', limit: '240 kt', usage: 'Standard takeoff' },
+          { detent: 'Conf 2', limit: '220 kt', usage: 'Max-weight takeoff / approach' },
+          { detent: 'Conf 3', limit: '212 kt', usage: 'Intermediate/final approach' },
+          { detent: 'Conf Full', limit: '190 kt', usage: 'Full landing flaps' }
+        ],
+        ifTips: 'Features 6-wheel main bogies and a 7m longer fuselage than A359; watch rotation rate on takeoff and initiate flare at 35–40 ft RA.'
+      },
+      {
+        id: 'ac-a380',
+        manufacturer: 'Airbus',
+        name: 'Airbus A380',
+        icaoCode: 'A388',
+        bodyType: 'WIDEBODY',
+        silhouetteType: 'super_a380',
+        engines: '4× Trent 970 / GP7270',
+        wakeCategory: 'Super (J) • Approach Cat C/D',
+        passengers: '525 (3-Class) | Max 853',
+        mtow: '575,000 kg (1,267,658 lbs)',
+        mlw: '394,000 kg (868,621 lbs)',
+        rangeNm: 8000,
+        rangeKm: '14,800 km',
+        cruiseSpeed: 'Mach 0.85 (488 KTAS)',
+        maxSpeed: 'VMO 340 kt / MMO 0.89',
+        ceiling: '43,000 ft (FL430)',
+        takeoffRunway: '9,840 ft (3,000 m) @ MTOW, SL, ISA',
+        landingRunway: '6,900 ft (2,100 m) @ MLW',
+        vrefApprox: '136 – 144 kt (Conf Full)',
+        gearLimits: 'VLO Ext: 250 kt | VLO Ret: 220 kt | VLE: 280 kt',
+        flaps: [
+          { detent: 'Conf 1', limit: '263 kt', usage: 'Clean-to-slat extension' },
+          { detent: 'Conf 1+F', limit: '242 kt', usage: 'Standard takeoff / maneuvering' },
+          { detent: 'Conf 2', limit: '220 kt', usage: 'Heavy takeoff / approach base' },
+          { detent: 'Conf 3', limit: '202 kt', usage: 'Final approach / crosswind landing' },
+          { detent: 'Conf Full', limit: '182 kt', usage: 'Standard full landing configuration' }
+        ],
+        ifTips: 'Use "SUPER" in ATC callsigns. Requires Code F runways/taxiways (150–200 ft width). High momentum means starting descent ~140–160 NM out.'
+      },
+      {
+        id: 'ac-b737-8max',
+        manufacturer: 'Boeing',
+        name: 'Boeing 737-8 MAX',
+        icaoCode: 'B38M',
+        bodyType: 'NARROWBODY',
+        silhouetteType: 'narrow_max',
+        engines: '2× CFM LEAP-1B',
+        wakeCategory: 'Medium (M) • Approach Cat C',
+        passengers: '162 – 178 (2-Class) | Max 210',
+        mtow: '82,191 kg (181,200 lbs)',
+        mlw: '69,309 kg (152,800 lbs)',
+        rangeNm: 3550,
+        rangeKm: '6,570 km',
+        cruiseSpeed: 'Mach 0.79 (453 KTAS)',
+        maxSpeed: 'VMO 340 kt / MMO 0.82',
+        ceiling: '41,000 ft (FL410)',
+        takeoffRunway: '7,500 ft (2,285 m) @ MTOW, SL, ISA',
+        landingRunway: '5,000 ft (1,525 m) @ MLW',
+        vrefApprox: '138 – 145 kt (Flaps 30)',
+        gearLimits: 'VLO Ext: 270 kt | VLO Ret: 235 kt | VLE: 320 kt',
+        flaps: [
+          { detent: 'Flaps 1', limit: '250 kt', usage: 'Initial descent / takeoff maneuvering' },
+          { detent: 'Flaps 2', limit: '250 kt', usage: 'Intermediate maneuvering' },
+          { detent: 'Flaps 5', limit: '250 kt', usage: 'Standard takeoff flap setting' },
+          { detent: 'Flaps 10', limit: '215 kt', usage: 'Approach transition' },
+          { detent: 'Flaps 15', limit: '200 kt', usage: 'Gear down / single-engine approach' },
+          { detent: 'Flaps 25', limit: '190 kt', usage: 'Final approach transition' },
+          { detent: 'Flaps 30', limit: '175 kt', usage: 'Standard landing detent' },
+          { detent: 'Flaps 40', limit: '162 kt', usage: 'Short-field maximum drag landing' }
+        ],
+        ifTips: 'Very slippery aerodynamics—reduce speed to 210 kt before localizer intercept and drop gear at Flaps 15 to manage energy on descent.'
+      },
+      {
+        id: 'ac-b777-300er',
+        manufacturer: 'Boeing',
+        name: 'Boeing 777-300ER',
+        icaoCode: 'B77W',
+        bodyType: 'WIDEBODY',
+        silhouetteType: 'wide_b77w',
+        engines: '2× General Electric GE90-115B',
+        wakeCategory: 'Heavy (H) • Approach Cat D',
+        passengers: '365 – 396 (3-Class) | Max 550',
+        mtow: '351,534 kg (775,000 lbs)',
+        mlw: '251,290 kg (554,000 lbs)',
+        rangeNm: 7370,
+        rangeKm: '13,650 km',
+        cruiseSpeed: 'Mach 0.84 (482 KTAS)',
+        maxSpeed: 'VMO 330 kt / MMO 0.89',
+        ceiling: '43,100 ft (FL431)',
+        takeoffRunway: '10,000 ft (3,050 m) @ MTOW, SL, ISA',
+        landingRunway: '6,100 ft (1,860 m) @ MLW',
+        vrefApprox: '144 – 152 kt (Flaps 30)',
+        gearLimits: 'VLO Ext: 270 kt | VLO Ret: 270 kt | VLE: 320 kt',
+        flaps: [
+          { detent: 'Flaps 1', limit: '265 kt', usage: 'Slats extension / initial approach' },
+          { detent: 'Flaps 5', limit: '245 kt', usage: 'Standard takeoff configuration' },
+          { detent: 'Flaps 15', limit: '230 kt', usage: 'Heavy takeoff / approach base' },
+          { detent: 'Flaps 20', limit: '215 kt', usage: 'Gear down / ILS intercept' },
+          { detent: 'Flaps 25', limit: '200 kt', usage: 'Reduced-flap / gusty landing' },
+          { detent: 'Flaps 30', limit: '185 kt', usage: 'Standard landing configuration' }
+        ],
+        ifTips: 'Long 73.9m fuselage with semi-levered main gear: rotate smoothly to ~10° on takeoff to avoid tailstrike. Heavy MTOW flights start at FL300–FL320.'
+      },
+      {
+        id: 'ac-b787-8',
+        manufacturer: 'Boeing',
+        name: 'Boeing 787-8',
+        icaoCode: 'B788',
+        bodyType: 'WIDEBODY',
+        silhouetteType: 'wide_b787',
+        engines: '2× GEnx-1B / Trent 1000',
+        wakeCategory: 'Heavy (H) • Approach Cat C',
+        passengers: '242 – 256 (2/3-Class) | Max 381',
+        mtow: '227,930 kg (502,500 lbs)',
+        mlw: '172,365 kg (380,000 lbs)',
+        rangeNm: 7305,
+        rangeKm: '13,530 km',
+        cruiseSpeed: 'Mach 0.85 (488 KTAS)',
+        maxSpeed: 'VMO 360 kt / MMO 0.90',
+        ceiling: '43,100 ft (FL431)',
+        takeoffRunway: '8,500 ft (2,590 m) @ MTOW, SL, ISA',
+        landingRunway: '5,700 ft (1,740 m) @ MLW',
+        vrefApprox: '135 – 142 kt (Flaps 30)',
+        gearLimits: 'VLO Ext: 270 kt | VLO Ret: 250 kt | VLE: 320 kt',
+        flaps: [
+          { detent: 'Flaps 1', limit: '260 kt', usage: 'Initial approach / slats' },
+          { detent: 'Flaps 5', limit: '240 kt', usage: 'Standard takeoff configuration' },
+          { detent: 'Flaps 15', limit: '220 kt', usage: 'Heavy takeoff / approach base' },
+          { detent: 'Flaps 20', limit: '210 kt', usage: 'Gear extension / glideslope capture' },
+          { detent: 'Flaps 25', limit: '195 kt', usage: 'Crosswind / gusty landing' },
+          { detent: 'Flaps 30', limit: '180 kt', usage: 'Standard full landing flap' }
+        ],
+        ifTips: 'High-aspect-ratio composite wing generates strong lift in ground effect—trim nose-down slightly on final and flare gently at 25–30 ft.'
+      },
+      {
+        id: 'ac-b787-9',
+        manufacturer: 'Boeing',
+        name: 'Boeing 787-9',
+        icaoCode: 'B789',
+        bodyType: 'WIDEBODY',
+        silhouetteType: 'wide_b787_9',
+        engines: '2× GEnx-1B / Trent 1000',
+        wakeCategory: 'Heavy (H) • Approach Cat C/D',
+        passengers: '280 – 296 (2/3-Class) | Max 420',
+        mtow: '254,011 kg (560,000 lbs)',
+        mlw: '192,776 kg (425,000 lbs)',
+        rangeNm: 7565,
+        rangeKm: '14,010 km',
+        cruiseSpeed: 'Mach 0.85 (488 KTAS)',
+        maxSpeed: 'VMO 360 kt / MMO 0.90',
+        ceiling: '43,100 ft (FL431)',
+        takeoffRunway: '9,200 ft (2,800 m) @ MTOW, SL, ISA',
+        landingRunway: '6,000 ft (1,830 m) @ MLW',
+        vrefApprox: '139 – 146 kt (Flaps 30)',
+        gearLimits: 'VLO Ext: 270 kt | VLO Ret: 250 kt | VLE: 320 kt',
+        flaps: [
+          { detent: 'Flaps 1', limit: '260 kt', usage: 'Initial approach / slats' },
+          { detent: 'Flaps 5', limit: '240 kt', usage: 'Standard takeoff flap' },
+          { detent: 'Flaps 15', limit: '220 kt', usage: 'Max-weight takeoff / approach' },
+          { detent: 'Flaps 20', limit: '210 kt', usage: 'Gear down / ILS capture' },
+          { detent: 'Flaps 25', limit: '195 kt', usage: 'Reduced-flap landing' },
+          { detent: 'Flaps 30', limit: '180 kt', usage: 'Standard landing detent' }
+        ],
+        ifTips: '6m longer than the 787-8 with extra range for 14h+ routes. Watch pitch attitude on touchdown (<6° pitch) and engage reversers promptly.'
+      }
+    ];
 
     const BASE_ROUTES = [
       // --- AIR INDIA VIRTUAL (Active VA) ---
@@ -691,12 +1250,18 @@
 
     // Application State
     const state = {
+      activeTab: 'routes', // 'routes' | 'aircraft'
       minHours: 13, // Default quick filter: 13h+
       vaFilter: 'ALL',
       sortBy: 'duration_desc',
       searchQuery: '',
       selectedRouteId: null,
-      customRoutes: []
+      customRoutes: [],
+      // Aircraft Section State
+      acManufacturerFilter: 'ALL',
+      acSearchQuery: '',
+      expandedAircraftIds: new Set(),
+      customAircraft: []
     };
 
     // Map State
@@ -704,7 +1269,7 @@
     let mapLayersGroup = null;
     let isUsingLeaflet = false;
 
-    // Load custom routes from localStorage safely
+    // Load custom routes & aircraft from localStorage safely
     function loadCustomRoutes() {
       try {
         const raw = localStorage.getItem(STORAGE_KEY_CUSTOM_ROUTES);
@@ -722,6 +1287,26 @@
         localStorage.setItem(STORAGE_KEY_CUSTOM_ROUTES, JSON.stringify(routes));
       } catch (err) {
         console.warn('Could not save custom routes to localStorage:', err);
+      }
+    }
+
+    function loadCustomAircraft() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY_CUSTOM_AIRCRAFT);
+        if (!raw) return [];
+        const parsed = JSON.parse(raw);
+        return Array.isArray(parsed) ? parsed : [];
+      } catch (err) {
+        console.warn('Could not read custom aircraft from localStorage:', err);
+        return [];
+      }
+    }
+
+    function saveCustomAircraft(list) {
+      try {
+        localStorage.setItem(STORAGE_KEY_CUSTOM_AIRCRAFT, JSON.stringify(list));
+      } catch (err) {
+        console.warn('Could not save custom aircraft to localStorage:', err);
       }
     }
 
@@ -1326,6 +1911,469 @@
       }
     }
 
+    // =========================================================================
+    // AIRCRAFT PERFORMANCE & FLEET SPECS RENDERING LOGIC
+    // =========================================================================
+
+    function getAllAircraft() {
+      return [...state.customAircraft, ...BASE_AIRCRAFT];
+    }
+
+    function getFilteredAircraft() {
+      const q = state.acSearchQuery.trim().toLowerCase();
+      return getAllAircraft().filter((ac) => {
+        if (state.acManufacturerFilter === 'Airbus' && ac.manufacturer !== 'Airbus') return false;
+        if (state.acManufacturerFilter === 'Boeing' && ac.manufacturer !== 'Boeing') return false;
+        if (state.acManufacturerFilter === 'WIDEBODY' && ac.bodyType !== 'WIDEBODY') return false;
+        if (state.acManufacturerFilter === 'NARROWBODY' && ac.bodyType !== 'NARROWBODY') return false;
+
+        if (q) {
+          const hay = [
+            ac.name,
+            ac.manufacturer,
+            ac.icaoCode,
+            ac.engines,
+            ac.wakeCategory,
+            ac.ifTips || ''
+          ].join(' ').toLowerCase();
+          if (!hay.includes(q)) return false;
+        }
+        return true;
+      });
+    }
+
+    // Crisp, offline-safe vector aircraft side-profile illustration tailored per airframe type
+    function renderAircraftSvgIllustration(ac) {
+      const isAirbus = ac.manufacturer === 'Airbus';
+      const primaryStroke = isAirbus ? '#22d3ee' : '#38bdf8';
+      const accentFill = isAirbus ? 'rgba(34, 211, 238, 0.16)' : 'rgba(56, 189, 248, 0.16)';
+      const tailAccent = isAirbus ? '#06b6d4' : '#0284c7';
+      const type = ac.silhouetteType || (ac.bodyType === 'NARROWBODY' ? 'narrow_sharklet' : 'wide_b787');
+
+      if (type === 'super_a380') {
+        // Double-deck Airbus A380 profile with tall vertical stabilizer & quad-engine indicator
+        return `
+          <svg viewBox="0 0 360 112" class="w-full h-28 sm:h-32" role="img" aria-label="${escapeHtml(ac.name)} profile">
+            <defs>
+              <linearGradient id="fus-${ac.id}" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stop-color="#1e293b" />
+                <stop offset="55%" stop-color="#0f172a" />
+                <stop offset="100%" stop-color="#090d16" />
+              </linearGradient>
+            </defs>
+            <!-- Runway baseline -->
+            <line x1="16" y1="98" x2="344" y2="98" stroke="#1e293b" stroke-width="1.5" stroke-dasharray="6 4" />
+            <!-- Tall A380 Tail Fin -->
+            <path d="M54 50 L28 14 L52 14 L82 48 Z" fill="${tailAccent}" fill-opacity="0.28" stroke="${primaryStroke}" stroke-width="1.5" />
+            <!-- Full Double-Deck Fuselage -->
+            <path d="M42 60 C42 48, 62 44, 96 44 L274 44 C304 44, 326 53, 336 65 C328 73, 306 75, 274 75 L82 75 C56 75, 42 69, 42 60 Z" fill="url(#fus-${ac.id})" stroke="${primaryStroke}" stroke-width="1.6" />
+            <!-- Cockpit Windows -->
+            <path d="M312 54 L325 58 L322 61 L310 58 Z" fill="#22d3ee" fill-opacity="0.85" />
+            <!-- Upper Deck Window Line -->
+            <line x1="88" y1="53" x2="294" y2="53" stroke="#94a3b8" stroke-width="1.6" stroke-dasharray="2.5 3.5" />
+            <!-- Main Deck Window Line -->
+            <line x1="76" y1="62" x2="302" y2="62" stroke="#cbd5e1" stroke-width="1.8" stroke-dasharray="2.5 3.5" />
+            <!-- Swept Wing & Wingtip Fence -->
+            <path d="M158 64 L112 82 L126 83 L198 67 Z" fill="${accentFill}" stroke="${primaryStroke}" stroke-width="1.4" />
+            <path d="M112 78 L112 85" stroke="#f59e0b" stroke-width="2" stroke-linecap="round" />
+            <!-- Dual Podded Engines Visible on Port Side -->
+            <rect x="174" y="72" width="24" height="10" rx="4" fill="#0f172a" stroke="#22d3ee" stroke-width="1.4" />
+            <rect x="142" y="76" width="21" height="9" rx="3.5" fill="#0f172a" stroke="#38bdf8" stroke-width="1.3" />
+            <!-- Landing Gear -->
+            <line x1="296" y1="75" x2="296" y2="94" stroke="#64748b" stroke-width="1.5" />
+            <circle cx="296" cy="95" r="2.8" fill="#94a3b8" />
+            <line x1="184" y1="75" x2="184" y2="94" stroke="#64748b" stroke-width="1.6" />
+            <circle cx="179" cy="95" r="3" fill="#94a3b8" />
+            <circle cx="189" cy="95" r="3" fill="#94a3b8" />
+            <text x="20" y="92" fill="#64748b" font-family="JetBrains Mono, monospace" font-size="8.5">4x TRENT 900 / GP7200 • DOUBLE DECK</text>
+          </svg>
+        `;
+      }
+
+      if (type === 'wide_a350' || type === 'wide_a350k') {
+        // Airbus A350 with raccoon-mask cockpit & blended curved sharklets
+        const stretch = type === 'wide_a350k' ? 14 : 0;
+        return `
+          <svg viewBox="0 0 360 112" class="w-full h-28 sm:h-32" role="img" aria-label="${escapeHtml(ac.name)} profile">
+            <line x1="16" y1="98" x2="344" y2="98" stroke="#1e293b" stroke-width="1.5" stroke-dasharray="6 4" />
+            <!-- Tail Fin -->
+            <path d="M52 54 L28 18 L50 18 L78 54 Z" fill="${tailAccent}" fill-opacity="0.28" stroke="${primaryStroke}" stroke-width="1.5" />
+            <!-- Sleek A350 Fuselage -->
+            <path d="M40 62 C40 55, 58 52, 86 52 L${280 + stretch} 52 C${306 + stretch} 52, ${324 + stretch} 59, ${332 + stretch} 67 C${322 + stretch} 73, ${302 + stretch} 74, ${278 + stretch} 74 L76 74 C54 74, 40 69, 40 62 Z" fill="#0f172a" stroke="${primaryStroke}" stroke-width="1.6" />
+            <!-- Raccoon Mask Cockpit Windows -->
+            <path d="M${307 + stretch} 58 L${321 + stretch} 62 L${318 + stretch} 65 L${305 + stretch} 62 Z" fill="#22d3ee" />
+            <!-- Cabin Windows -->
+            <line x1="78" y1="60" x2="${296 + stretch}" y2="60" stroke="#cbd5e1" stroke-width="1.8" stroke-dasharray="2.5 3.5" />
+            <!-- Swept Wing with Blended A350 Sharklet -->
+            <path d="M162 66 L112 81 L126 82 L198 68 Z" fill="${accentFill}" stroke="${primaryStroke}" stroke-width="1.4" />
+            <path d="M112 81 Q107 76 109 70" fill="none" stroke="#22d3ee" stroke-width="2" stroke-linecap="round" />
+            <!-- Large Trent XWB Engine -->
+            <rect x="176" y="71" width="27" height="11" rx="4.5" fill="#0b1220" stroke="#22d3ee" stroke-width="1.5" />
+            <!-- Gear -->
+            <line x1="${298 + stretch}" y1="74" x2="${298 + stretch}" y2="94" stroke="#64748b" stroke-width="1.5" />
+            <circle cx="${298 + stretch}" cy="95" r="2.8" fill="#94a3b8" />
+            <line x1="184" y1="74" x2="184" y2="94" stroke="#64748b" stroke-width="1.6" />
+            <circle cx="179" cy="95" r="3" fill="#94a3b8" />
+            <circle cx="189" cy="95" r="3" fill="#94a3b8" />
+            <text x="20" y="92" fill="#64748b" font-family="JetBrains Mono, monospace" font-size="8.5">TRENT XWB • BLENDED SHARKLET</text>
+          </svg>
+        `;
+      }
+
+      if (type === 'wide_b787' || type === 'wide_b787_9' || type === 'wide_b77w') {
+        // Boeing Dreamliner / Triple Seven with raked wingtips & chevron nacelles
+        const is777 = type === 'wide_b77w';
+        const stretch = is777 ? 16 : (type === 'wide_b787_9' ? 8 : 0);
+        return `
+          <svg viewBox="0 0 360 112" class="w-full h-28 sm:h-32" role="img" aria-label="${escapeHtml(ac.name)} profile">
+            <line x1="16" y1="98" x2="344" y2="98" stroke="#1e293b" stroke-width="1.5" stroke-dasharray="6 4" />
+            <!-- Boeing Swept Tail Fin -->
+            <path d="M52 54 L26 17 L48 17 L78 54 Z" fill="${tailAccent}" fill-opacity="0.28" stroke="${primaryStroke}" stroke-width="1.5" />
+            <!-- Boeing Fuselage -->
+            <path d="M40 62 C40 55, 58 51, 86 51 L${278 + stretch} 51 C${304 + stretch} 51, ${322 + stretch} 58, ${330 + stretch} 67 C${320 + stretch} 73, ${300 + stretch} 74, ${276 + stretch} 74 L76 74 C54 74, 40 69, 40 62 Z" fill="#0f172a" stroke="${primaryStroke}" stroke-width="1.6" />
+            <!-- 4-Pane Boeing Cockpit Windows -->
+            <path d="M${304 + stretch} 57 L${318 + stretch} 61 L${315 + stretch} 64 L${302 + stretch} 61 Z" fill="#38bdf8" />
+            <!-- Cabin Windows -->
+            <line x1="78" y1="59" x2="${294 + stretch}" y2="59" stroke="#cbd5e1" stroke-width="1.8" stroke-dasharray="2.5 3.5" />
+            <!-- Raked Wingtip -->
+            <path d="M162 66 L108 81 L122 82 L198 68 Z" fill="${accentFill}" stroke="${primaryStroke}" stroke-width="1.4" />
+            <path d="M108 81 L101 79" stroke="#f59e0b" stroke-width="2" stroke-linecap="round" />
+            <!-- GE90 / GEnx Engine Nacelle -->
+            <rect x="174" y="70" width="${is777 ? 30 : 26}" height="${is777 ? 12 : 11}" rx="4.5" fill="#0b1220" stroke="#38bdf8" stroke-width="1.5" />
+            <!-- Gear -->
+            <line x1="${296 + stretch}" y1="74" x2="${296 + stretch}" y2="94" stroke="#64748b" stroke-width="1.5" />
+            <circle cx="${296 + stretch}" cy="95" r="2.8" fill="#94a3b8" />
+            <line x1="184" y1="74" x2="184" y2="94" stroke="#64748b" stroke-width="1.6" />
+            <circle cx="178" cy="95" r="3" fill="#94a3b8" />
+            <circle cx="184" cy="95" r="3" fill="#94a3b8" />
+            <circle cx="190" cy="95" r="3" fill="#94a3b8" />
+            <text x="20" y="92" fill="#64748b" font-family="JetBrains Mono, monospace" font-size="8.5">${is777 ? 'GE90-115B • RAKED WINGTIP' : 'GENX / TRENT 1000 • RAKED TIP'}</text>
+          </svg>
+        `;
+      }
+
+      // Narrowbody profile (A320neo / A321neo / B737-8 MAX)
+      const isMax = type === 'narrow_max';
+      const stretch = type === 'narrow_stretch' ? 14 : 0;
+      return `
+        <svg viewBox="0 0 360 112" class="w-full h-28 sm:h-32" role="img" aria-label="${escapeHtml(ac.name)} profile">
+          <line x1="20" y1="98" x2="340" y2="98" stroke="#1e293b" stroke-width="1.5" stroke-dasharray="6 4" />
+          <!-- Tail Fin -->
+          <path d="M62 56 L38 22 L58 22 L84 56 Z" fill="${tailAccent}" fill-opacity="0.28" stroke="${primaryStroke}" stroke-width="1.5" />
+          <!-- Single-Aisle Fuselage -->
+          <path d="M50 63 C50 57, 66 55, 92 55 L${266 + stretch} 55 C${290 + stretch} 55, ${308 + stretch} 60, ${316 + stretch} 67 C${308 + stretch} 72, ${290 + stretch} 73, ${266 + stretch} 73 L84 73 C64 73, 50 69, 50 63 Z" fill="#0f172a" stroke="${primaryStroke}" stroke-width="1.6" />
+          <!-- Cockpit -->
+          <path d="M${292 + stretch} 60 L${305 + stretch} 63 L${302 + stretch} 66 L${290 + stretch} 63 Z" fill="${primaryStroke}" />
+          <!-- Cabin Windows -->
+          <line x1="86" y1="62" x2="${282 + stretch}" y2="62" stroke="#cbd5e1" stroke-width="1.6" stroke-dasharray="2 3" />
+          <!-- Wing & Sharklet / Split Scimitar Winglet -->
+          <path d="M164 67 L124 80 L136 81 L194 69 Z" fill="${accentFill}" stroke="${primaryStroke}" stroke-width="1.4" />
+          ${isMax
+            ? '<path d="M124 80 L119 73 M124 80 L120 86" stroke="#f59e0b" stroke-width="1.8" stroke-linecap="round" />'
+            : '<path d="M124 80 L121 72" stroke="#22d3ee" stroke-width="2" stroke-linecap="round" />'}
+          <!-- LEAP Engine -->
+          <rect x="174" y="71" width="22" height="9.5" rx="4" fill="#0b1220" stroke="${primaryStroke}" stroke-width="1.4" />
+          <!-- Gear -->
+          <line x1="${284 + stretch}" y1="73" x2="${284 + stretch}" y2="94" stroke="#64748b" stroke-width="1.5" />
+          <circle cx="${284 + stretch}" cy="95" r="2.5" fill="#94a3b8" />
+          <line x1="182" y1="73" x2="182" y2="94" stroke="#64748b" stroke-width="1.5" />
+          <circle cx="182" cy="95" r="2.8" fill="#94a3b8" />
+          <text x="22" y="92" fill="#64748b" font-family="JetBrains Mono, monospace" font-size="8.5">${isMax ? 'CFM LEAP-1B • SPLIT SCIMITAR' : 'SINGLE-AISLE NEO • SHARKLET'}</text>
+        </svg>
+      `;
+    }
+
+    function syncAircraftFilterUI() {
+      const totalAll = getAllAircraft().length;
+      document.querySelectorAll('.ac-mfg-pill').forEach((btn) => {
+        const val = btn.dataset.mfg;
+        if (val === 'ALL') {
+          btn.textContent = `All (${totalAll})`;
+        }
+        const active = val === state.acManufacturerFilter;
+        btn.className = 'ac-mfg-pill rounded-lg border px-3 py-1.5 font-mono-tech text-xs font-semibold transition cursor-pointer ' + (
+          active
+            ? 'border-cyan-400 bg-cyan-500/20 text-cyan-200 shadow-sm'
+            : 'border-slate-700/80 bg-slate-900/70 text-slate-400 hover:border-slate-600 hover:text-slate-200'
+        );
+      });
+
+      const clearBtn = document.getElementById('acClearSearchBtn');
+      clearBtn.classList.toggle('hidden', !state.acSearchQuery.trim());
+    }
+
+    function updateAircraftStats(list) {
+      const all = getAllAircraft();
+      document.getElementById('acStatCount').textContent = `${list.length} / ${all.length}`;
+      document.getElementById('acResultsCountLabel').textContent = `${list.length} AIRCRAFT`;
+
+      if (list.length > 0) {
+        const maxR = Math.max(...list.map((a) => Number(a.rangeNm) || 0));
+        document.getElementById('acStatMaxRange').textContent = `${maxR.toLocaleString()} NM`;
+      } else {
+        document.getElementById('acStatMaxRange').textContent = '--';
+      }
+
+      const expandedCount = state.expandedAircraftIds.size;
+      if (expandedCount === 0) {
+        document.getElementById('acStatExpanded').textContent = 'NONE';
+      } else if (expandedCount === 1) {
+        const onlyId = Array.from(state.expandedAircraftIds)[0];
+        const found = all.find((a) => a.id === onlyId);
+        document.getElementById('acStatExpanded').textContent = found ? found.icaoCode : '1 OPEN';
+      } else {
+        document.getElementById('acStatExpanded').textContent = `${expandedCount} OPEN`;
+      }
+    }
+
+    function renderAircraftCards() {
+      syncAircraftFilterUI();
+      const filtered = getFilteredAircraft();
+      updateAircraftStats(filtered);
+
+      const grid = document.getElementById('aircraftCardsGrid');
+      const empty = document.getElementById('acEmptyState');
+      grid.innerHTML = '';
+
+      if (filtered.length === 0) {
+        empty.classList.remove('hidden');
+        return;
+      }
+      empty.classList.add('hidden');
+
+      filtered.forEach((ac) => {
+        const isExpanded = state.expandedAircraftIds.has(ac.id);
+        const card = document.createElement('article');
+        card.className = `aircraft-card rounded-2xl overflow-hidden ${isExpanded ? 'expanded' : ''}`;
+
+        const mfgBadge = ac.manufacturer === 'Airbus'
+          ? 'border-cyan-500/40 bg-cyan-500/15 text-cyan-200'
+          : ac.manufacturer === 'Boeing'
+            ? 'border-sky-500/40 bg-sky-500/15 text-sky-200'
+            : 'border-amber-500/40 bg-amber-500/15 text-amber-200';
+
+        const flapsHtml = (ac.flaps || []).map((f) => `
+          <div class="flex items-center justify-between gap-2 rounded-lg border border-slate-800/80 bg-slate-950/75 px-2.5 py-1.5 text-xs">
+            <div>
+              <span class="font-mono-tech font-bold text-cyan-300">${escapeHtml(f.detent)}</span>
+              ${f.usage ? `<span class="block text-[10px] text-slate-400">${escapeHtml(f.usage)}</span>` : ''}
+            </div>
+            <span class="font-mono-tech font-bold text-amber-300 shrink-0">${escapeHtml(f.limit)}</span>
+          </div>
+        `).join('');
+
+        card.innerHTML = `
+          <!-- Clickable Compact Header + Aircraft Blueprint Illustration -->
+          <div class="ac-card-trigger p-3.5 sm:p-4 cursor-pointer select-none">
+            <div class="flex items-center justify-between gap-2 mb-2.5">
+              <div class="flex items-center gap-2 flex-wrap">
+                <span class="rounded-md border px-2 py-0.5 text-[11px] font-semibold ${mfgBadge}">
+                  ${escapeHtml(ac.manufacturer)}
+                </span>
+                <span class="rounded bg-slate-800 px-2 py-0.5 font-mono-tech text-[11px] font-bold text-slate-200">
+                  ${escapeHtml(ac.icaoCode)}
+                </span>
+                ${ac.isCustom ? '<span class="rounded bg-purple-500/20 border border-purple-400/30 px-1.5 py-0.5 font-mono-tech text-[10px] text-purple-200">CUSTOM</span>' : ''}
+              </div>
+              <span class="font-mono-tech text-[11px] text-slate-400">
+                ${escapeHtml(ac.wakeCategory)}
+              </span>
+            </div>
+
+            <!-- Aircraft Profile Illustration Box -->
+            <div class="blueprint-backdrop rounded-xl border border-slate-800/90 px-2 pt-1 pb-0.5 mb-3">
+              ${renderAircraftSvgIllustration(ac)}
+            </div>
+
+            <!-- Title & Quick Compact Specs -->
+            <div class="flex items-start justify-between gap-2 mb-2.5">
+              <div>
+                <h3 class="text-base sm:text-lg font-bold text-white leading-tight">${escapeHtml(ac.name)}</h3>
+                <p class="text-[11px] text-slate-400 mt-0.5">${escapeHtml(ac.engines)}</p>
+              </div>
+              <span class="inline-flex items-center gap-1 rounded-lg border ${isExpanded ? 'border-cyan-400/50 bg-cyan-500/15 text-cyan-200' : 'border-slate-700 bg-slate-800/80 text-slate-300'} px-2.5 py-1 font-mono-tech text-[11px] font-semibold shrink-0">
+                <span>${isExpanded ? 'Hide Specs ▲' : 'Full Specs ▼'}</span>
+              </span>
+            </div>
+
+            <!-- Compact 3-Metric Bar -->
+            <div class="grid grid-cols-3 gap-2 rounded-xl border border-slate-800/80 bg-slate-950/65 px-2.5 py-2 text-xs">
+              <div>
+                <span class="block text-[10px] uppercase tracking-wider text-slate-500">Range</span>
+                <span class="font-mono-tech font-bold text-emerald-300">${Number(ac.rangeNm).toLocaleString()} NM</span>
+              </div>
+              <div>
+                <span class="block text-[10px] uppercase tracking-wider text-slate-500">Cruise</span>
+                <span class="font-mono-tech font-bold text-cyan-300">${escapeHtml(ac.cruiseSpeed.split(' ')[0] + ' ' + (ac.cruiseSpeed.split(' ')[1] || ''))}</span>
+              </div>
+              <div class="text-right">
+                <span class="block text-[10px] uppercase tracking-wider text-slate-500">T/O Runway</span>
+                <span class="font-mono-tech font-bold text-amber-300">${escapeHtml(ac.takeoffRunway.split('(')[0].trim())}</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- Expanded Detailed Performance Drawer -->
+          <div class="${isExpanded ? 'block' : 'hidden'} border-t border-slate-800/90 bg-[#080d16] p-3.5 sm:p-4 space-y-3.5">
+
+            <!-- Group 1: Weights & Capacity -->
+            <div>
+              <h4 class="font-mono-tech text-[11px] font-bold uppercase tracking-wider text-cyan-300 mb-2">
+                1. Weights &amp; Cabin Capacity
+              </h4>
+              <div class="grid grid-cols-1 sm:grid-cols-3 gap-2 text-xs">
+                <div class="rounded-xl border border-slate-800/80 bg-slate-900/70 p-2.5">
+                  <span class="block text-[10px] text-slate-400">Max Takeoff Weight (MTOW)</span>
+                  <span class="font-mono-tech font-semibold text-white">${escapeHtml(ac.mtow)}</span>
+                </div>
+                <div class="rounded-xl border border-slate-800/80 bg-slate-900/70 p-2.5">
+                  <span class="block text-[10px] text-slate-400">Max Landing Weight (MLW)</span>
+                  <span class="font-mono-tech font-semibold text-white">${escapeHtml(ac.mlw)}</span>
+                </div>
+                <div class="rounded-xl border border-slate-800/80 bg-slate-900/70 p-2.5">
+                  <span class="block text-[10px] text-slate-400">Passenger Capacity</span>
+                  <span class="font-mono-tech font-semibold text-slate-200">${escapeHtml(ac.passengers)}</span>
+                </div>
+              </div>
+            </div>
+
+            <!-- Group 2: Flight Envelope & Performance -->
+            <div>
+              <h4 class="font-mono-tech text-[11px] font-bold uppercase tracking-wider text-emerald-300 mb-2">
+                2. Performance &amp; Flight Envelope
+              </h4>
+              <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
+                <div class="rounded-xl border border-slate-800/80 bg-slate-900/70 p-2.5">
+                  <span class="block text-[10px] text-slate-400">Max Range</span>
+                  <span class="font-mono-tech font-semibold text-emerald-300">${Number(ac.rangeNm).toLocaleString()} NM (${escapeHtml(ac.rangeKm)})</span>
+                </div>
+                <div class="rounded-xl border border-slate-800/80 bg-slate-900/70 p-2.5">
+                  <span class="block text-[10px] text-slate-400">Normal Cruise</span>
+                  <span class="font-mono-tech font-semibold text-white">${escapeHtml(ac.cruiseSpeed)}</span>
+                </div>
+                <div class="rounded-xl border border-slate-800/80 bg-slate-900/70 p-2.5">
+                  <span class="block text-[10px] text-slate-400">Service Ceiling</span>
+                  <span class="font-mono-tech font-semibold text-cyan-300">${escapeHtml(ac.ceiling)}</span>
+                </div>
+                <div class="rounded-xl border border-slate-800/80 bg-slate-900/70 p-2.5">
+                  <span class="block text-[10px] text-slate-400">VMO / MMO</span>
+                  <span class="font-mono-tech font-semibold text-amber-300">${escapeHtml(ac.maxSpeed)}</span>
+                </div>
+              </div>
+            </div>
+
+            <!-- Group 3: Runway & Approach Requirements -->
+            <div>
+              <h4 class="font-mono-tech text-[11px] font-bold uppercase tracking-wider text-amber-300 mb-2">
+                3. Runway &amp; Approach Requirements
+              </h4>
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
+                <div class="rounded-xl border border-slate-800/80 bg-slate-900/70 p-2.5">
+                  <span class="block text-[10px] text-slate-400">Takeoff Runway Required</span>
+                  <span class="font-mono-tech font-semibold text-white">${escapeHtml(ac.takeoffRunway)}</span>
+                </div>
+                <div class="rounded-xl border border-slate-800/80 bg-slate-900/70 p-2.5">
+                  <span class="block text-[10px] text-slate-400">Landing Runway Required</span>
+                  <span class="font-mono-tech font-semibold text-white">${escapeHtml(ac.landingRunway)}</span>
+                </div>
+                <div class="rounded-xl border border-slate-800/80 bg-slate-900/70 p-2.5">
+                  <span class="block text-[10px] text-slate-400">Approx Approach Speed (Vref)</span>
+                  <span class="font-mono-tech font-semibold text-cyan-300">${escapeHtml(ac.vrefApprox)}</span>
+                </div>
+                <div class="rounded-xl border border-slate-800/80 bg-slate-900/70 p-2.5">
+                  <span class="block text-[10px] text-slate-400">Gear Speed Limits (VLO / VLE)</span>
+                  <span class="font-mono-tech font-semibold text-slate-200">${escapeHtml(ac.gearLimits)}</span>
+                </div>
+              </div>
+            </div>
+
+            <!-- Group 4: Flap Speed Limits (VFE) -->
+            <div>
+              <h4 class="font-mono-tech text-[11px] font-bold uppercase tracking-wider text-rose-300 mb-2">
+                4. Flap Placard Speed Limits (VFE)
+              </h4>
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
+                ${flapsHtml}
+              </div>
+            </div>
+
+            <!-- Group 5: Infinite Flight Pilot Notes -->
+            <div class="rounded-xl border border-cyan-500/25 bg-cyan-500/10 p-3 text-xs text-slate-200">
+              <span class="font-mono-tech text-[10px] font-bold uppercase tracking-wider text-cyan-300 block mb-1">
+                Infinite Flight Operational Notes
+              </span>
+              <p class="leading-relaxed text-slate-200">${escapeHtml(ac.ifTips)}</p>
+            </div>
+
+          </div>
+        `;
+
+        card.querySelector('.ac-card-trigger').addEventListener('click', () => {
+          if (state.expandedAircraftIds.has(ac.id)) {
+            state.expandedAircraftIds.delete(ac.id);
+          } else {
+            state.expandedAircraftIds.add(ac.id);
+          }
+          renderAircraftCards();
+        });
+
+        grid.appendChild(card);
+      });
+    }
+
+    // Switch between 'routes' and 'aircraft' bottom navigation tabs
+    function switchPrimaryTab(tabName) {
+      state.activeTab = tabName === 'aircraft' ? 'aircraft' : 'routes';
+      const isRoutes = state.activeTab === 'routes';
+
+      // Toggle main views
+      document.getElementById('routesViewSection').classList.toggle('hidden', !isRoutes);
+      document.getElementById('aircraftViewSection').classList.toggle('hidden', isRoutes);
+
+      // Toggle header actions & telemetry strips
+      document.getElementById('routesHeaderActions').classList.toggle('hidden', !isRoutes);
+      document.getElementById('routesHeaderActions').classList.toggle('flex', isRoutes);
+      document.getElementById('aircraftHeaderActions').classList.toggle('hidden', isRoutes);
+      document.getElementById('aircraftHeaderActions').classList.toggle('flex', !isRoutes);
+
+      document.getElementById('routesTelemetryStrip').classList.toggle('hidden', !isRoutes);
+      document.getElementById('routesTelemetryStrip').classList.toggle('grid', isRoutes);
+      document.getElementById('aircraftTelemetryStrip').classList.toggle('hidden', isRoutes);
+      document.getElementById('aircraftTelemetryStrip').classList.toggle('grid', !isRoutes);
+
+      // Update top header title contextually
+      const badgeIcon = document.getElementById('headerBadgeIcon');
+      const mainTitle = document.getElementById('headerMainTitle');
+      const statusPill = document.getElementById('headerStatusPill');
+      const subtitle = document.getElementById('headerSubtitle');
+
+      if (isRoutes) {
+        badgeIcon.textContent = 'LH+';
+        mainTitle.textContent = 'IFVA LONG-HAUL FLIGHT HUB';
+        statusPill.textContent = '13h+ DISPATCH';
+        subtitle.textContent = 'Active VAs: Air India Virtual • IF Philippines Group • China Southern VA (+ Real-World 13h+)';
+        if (isUsingLeaflet && leafletMap) {
+          setTimeout(() => leafletMap.invalidateSize(), 60);
+        }
+      } else {
+        badgeIcon.textContent = 'FLT';
+        mainTitle.textContent = 'AIRCRAFT PERFORMANCE & SPECS';
+        statusPill.textContent = 'FLEET MANUAL';
+        subtitle.textContent = 'MTOW • MLW • Runway Lengths • Flap Limits (VFE) • Cruise & IF Pilot Reference';
+        renderAircraftCards();
+      }
+
+      // Style bottom nav buttons
+      document.querySelectorAll('.bottom-nav-btn').forEach((btn) => {
+        const active = btn.dataset.tab === state.activeTab;
+        btn.className = 'bottom-nav-btn flex flex-col items-center justify-center gap-1 rounded-xl py-1.5 px-3 text-xs font-semibold transition cursor-pointer ' + (
+          active
+            ? 'bg-cyan-500/15 text-cyan-300 border border-cyan-400/40 shadow-inner'
+            : 'text-slate-400 hover:text-slate-200 border border-transparent'
+        );
+      });
+    }
+
     // Escape HTML helper to prevent XSS in dynamic strings
     function escapeHtml(str) {
       return String(str ?? '')
@@ -1509,16 +2557,154 @@
         renderAll(false);
         showToast('Cleared all custom routes', 'amber');
       });
+
+      // =========================================================================
+      // BOTTOM NAVIGATION & AIRCRAFT TAB EVENTS
+      // =========================================================================
+      document.getElementById('navTabRoutes').addEventListener('click', () => switchPrimaryTab('routes'));
+      document.getElementById('navTabAircraft').addEventListener('click', () => switchPrimaryTab('aircraft'));
+
+      // Manufacturer filter pills
+      document.querySelectorAll('.ac-mfg-pill').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          state.acManufacturerFilter = btn.dataset.mfg;
+          renderAircraftCards();
+        });
+      });
+
+      // Aircraft search input
+      const acSearchInput = document.getElementById('acSearchInput');
+      acSearchInput.addEventListener('input', (e) => {
+        state.acSearchQuery = e.target.value;
+        renderAircraftCards();
+      });
+
+      document.getElementById('acClearSearchBtn').addEventListener('click', () => {
+        state.acSearchQuery = '';
+        acSearchInput.value = '';
+        renderAircraftCards();
+      });
+
+      document.getElementById('acResetFilterBtn').addEventListener('click', () => {
+        state.acManufacturerFilter = 'ALL';
+        state.acSearchQuery = '';
+        acSearchInput.value = '';
+        renderAircraftCards();
+      });
+
+      document.getElementById('collapseAllAircraftBtn').addEventListener('click', () => {
+        state.expandedAircraftIds.clear();
+        renderAircraftCards();
+        showToast('All aircraft cards collapsed', 'cyan');
+      });
+
+      // Custom Aircraft Modal open/close
+      const acModal = document.getElementById('customAircraftModal');
+      document.getElementById('openAddAircraftModalBtn').addEventListener('click', () => {
+        acModal.classList.remove('hidden');
+        acModal.classList.add('flex');
+      });
+
+      const closeAcModal = () => {
+        acModal.classList.add('hidden');
+        acModal.classList.remove('flex');
+      };
+
+      document.getElementById('closeAircraftModalBtn').addEventListener('click', closeAcModal);
+      acModal.addEventListener('click', (e) => {
+        if (e.target === acModal) closeAcModal();
+      });
+
+      // Save Custom Aircraft Form
+      document.getElementById('customAircraftForm').addEventListener('submit', (e) => {
+        e.preventDefault();
+        try {
+          const manufacturer = document.getElementById('caMfg').value;
+          const name = document.getElementById('caName').value.trim();
+          const icaoCode = document.getElementById('caIcao').value.trim().toUpperCase();
+          const bodyType = document.getElementById('caBody').value;
+          const wakeCategory = document.getElementById('caCategory').value.trim();
+          const passengers = document.getElementById('caPax').value.trim();
+          const mtow = document.getElementById('caMtow').value.trim();
+          const mlw = document.getElementById('caMlw').value.trim();
+          const rangeNm = parseInt(document.getElementById('caRangeNm').value, 10) || 5000;
+          const ceiling = document.getElementById('caCeiling').value.trim();
+          const cruiseSpeed = document.getElementById('caCruise').value.trim();
+          const takeoffRunway = document.getElementById('caTakeoffRwy').value.trim();
+          const landingRunway = document.getElementById('caLandingRwy').value.trim();
+          const flapsRaw = document.getElementById('caFlaps').value.trim();
+          const limitsRaw = document.getElementById('caLimits').value.trim();
+          const ifTips = document.getElementById('caNotes').value.trim();
+
+          const parsedFlaps = flapsRaw.split(',').map((item) => {
+            const parts = item.split(':');
+            return {
+              detent: (parts[0] || 'Flap').trim(),
+              limit: (parts[1] || '--').trim(),
+              usage: 'Custom flap detent'
+            };
+          });
+
+          const newAc = {
+            id: 'custom-ac-' + Date.now(),
+            manufacturer,
+            name,
+            icaoCode,
+            bodyType,
+            silhouetteType: bodyType === 'NARROWBODY' ? 'narrow_sharklet' : 'wide_b787',
+            engines: 'Custom Configuration',
+            wakeCategory,
+            passengers,
+            mtow,
+            mlw,
+            rangeNm,
+            rangeKm: `${Math.round(rangeNm * 1.852).toLocaleString()} km`,
+            cruiseSpeed,
+            maxSpeed: 'See AFM / FCOM',
+            ceiling,
+            takeoffRunway,
+            landingRunway,
+            vrefApprox: limitsRaw.split('|')[0]?.trim() || '140 kt',
+            gearLimits: limitsRaw.split('|')[1]?.trim() || limitsRaw,
+            flaps: parsedFlaps,
+            ifTips: ifTips || 'Custom aircraft profile added to Fleet Specs.',
+            isCustom: true
+          };
+
+          state.customAircraft.unshift(newAc);
+          saveCustomAircraft(state.customAircraft);
+          state.acManufacturerFilter = 'ALL';
+          state.expandedAircraftIds.add(newAc.id);
+
+          e.target.reset();
+          closeAcModal();
+          renderAircraftCards();
+          showToast(`Added ${name} (${icaoCode}) to Aircraft Info`, 'emerald');
+        } catch (err) {
+          console.error('Error adding custom aircraft:', err);
+          showToast('Error saving custom aircraft', 'amber');
+        }
+      });
+
+      document.getElementById('clearCustomAircraftBtn').addEventListener('click', () => {
+        state.customAircraft = [];
+        saveCustomAircraft([]);
+        renderAircraftCards();
+        showToast('Cleared custom aircraft profiles', 'amber');
+      });
     }
 
     // Boot application
     document.addEventListener('DOMContentLoaded', () => {
       state.customRoutes = loadCustomRoutes();
+      state.customAircraft = loadCustomAircraft();
       initMap();
       bindEvents();
       renderAll(false);
       fitMapToFiltered();
+      switchPrimaryTab('routes');
     });
   </script>
 </body>
 </html>
+```
