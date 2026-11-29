@@ -1,0 +1,1524 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>IFVA Long-Haul Flight Hub (13h+ Dispatch)</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="" />
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', 'sans-serif'],
+            mono: ['JetBrains Mono', 'monospace'],
+          },
+          colors: {
+            cockpit: {
+              bg: '#070b12',
+              panel: '#0d1420',
+              card: '#111b2b',
+              border: '#1e2d45',
+              cyan: '#22d3ee',
+              amber: '#f59e0b',
+              emerald: '#10b981',
+            }
+          }
+        }
+      }
+    };
+  </script>
+  <style>
+    /* Custom Glass-Cockpit & Scrollbar Styling */
+    body {
+      background-color: #070b12;
+      color: #e2e8f0;
+      font-family: 'Inter', system-ui, sans-serif;
+      overflow-x: hidden;
+    }
+    .font-mono-tech {
+      font-family: 'JetBrains Mono', monospace;
+      font-variant-numeric: tabular-nums;
+    }
+    .glass-panel {
+      background: linear-gradient(180deg, rgba(15, 23, 42, 0.92) 0%, rgba(10, 16, 28, 0.96) 100%);
+      border: 1px solid rgba(51, 65, 85, 0.55);
+      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.04);
+    }
+    .dispatch-card {
+      background: linear-gradient(160deg, rgba(17, 27, 43, 0.94) 0%, rgba(10, 16, 27, 0.98) 100%);
+      border: 1px solid rgba(30, 45, 69, 0.9);
+      transition: transform 0.16s ease, border-color 0.16s ease, box-shadow 0.16s ease;
+    }
+    .dispatch-card:hover {
+      border-color: rgba(34, 211, 238, 0.5);
+      transform: translateY(-1px);
+    }
+    .dispatch-card.selected-route {
+      border-color: #22d3ee;
+      box-shadow: 0 0 0 1px rgba(34, 211, 238, 0.45), 0 12px 28px rgba(6, 182, 212, 0.14);
+    }
+    #mapContainer {
+      width: 100%;
+      height: 360px;
+      background: #060a11;
+      border-radius: 0.75rem;
+      position: relative;
+      overflow: hidden;
+    }
+    @media (min-width: 1024px) {
+      #mapContainer {
+        height: 440px;
+      }
+    }
+    /* Dark tint for Leaflet tiles when online */
+    .leaflet-tile-pane {
+      filter: invert(92%) hue-rotate(180deg) brightness(86%) contrast(108%) saturate(75%);
+    }
+    .leaflet-container {
+      background: #070d17;
+      font-family: 'Inter', sans-serif;
+    }
+    /* Custom scrollbar */
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #070b12;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #1e293b;
+      border-radius: 9999px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: #334155;
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col selection:bg-cyan-500/30 selection:text-cyan-200">
+
+  <!-- Toast Notification Banner (Replaces alert()) -->
+  <div id="toastBanner" class="fixed bottom-4 right-4 z-50 hidden max-w-sm rounded-xl border border-cyan-500/40 bg-slate-900/95 px-4 py-3 text-sm text-slate-100 shadow-2xl backdrop-blur-md flex items-center gap-3">
+    <span id="toastDot" class="h-2.5 w-2.5 rounded-full bg-cyan-400 shrink-0"></span>
+    <span id="toastMessage" class="font-medium"></span>
+  </div>
+
+  <!-- Top Glass-Cockpit Header -->
+  <header class="sticky top-0 z-30 border-b border-slate-800/90 bg-[#070b12]/90 backdrop-blur-md">
+    <div class="mx-auto max-w-7xl px-3 sm:px-6 py-3">
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <!-- Brand & Status -->
+        <div class="flex items-center gap-3">
+          <div class="flex h-10 w-10 items-center justify-center rounded-xl border border-cyan-400/30 bg-cyan-500/10 text-cyan-300 font-mono-tech font-bold text-base shadow-inner">
+            LH+
+          </div>
+          <div>
+            <div class="flex items-center gap-2 flex-wrap">
+              <h1 class="text-base sm:text-lg font-bold tracking-tight text-white">
+                IFVA LONG-HAUL FLIGHT HUB
+              </h1>
+              <span class="rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 font-mono-tech text-[11px] font-semibold text-emerald-300">
+                13h+ DISPATCH
+              </span>
+            </div>
+            <p class="text-xs text-slate-400">
+              Active VAs: Air India Virtual • IF Philippines Group • China Southern VA (+ Real-World 13h+)
+            </p>
+          </div>
+        </div>
+
+        <!-- Actions: Add Custom Route & Reset -->
+        <div class="flex items-center gap-2 w-full sm:w-auto justify-end">
+          <button
+            id="openAddModalBtn"
+            type="button"
+            class="inline-flex items-center justify-center gap-1.5 rounded-xl border border-cyan-400/40 bg-cyan-500/15 px-3.5 py-2 text-xs sm:text-sm font-semibold text-cyan-200 hover:bg-cyan-500/25 active:scale-[0.99] transition cursor-pointer"
+          >
+            <span>+ Add Route</span>
+            <span class="hidden md:inline text-cyan-300/75 text-xs">(Naya Route)</span>
+          </button>
+          <button
+            id="clearFiltersBtn"
+            type="button"
+            class="inline-flex items-center justify-center rounded-xl border border-slate-700 bg-slate-800/70 px-3 py-2 text-xs font-medium text-slate-300 hover:bg-slate-800 hover:text-white transition cursor-pointer"
+            title="Reset filters to default 13h+"
+          >
+            Reset
+          </button>
+        </div>
+      </div>
+
+      <!-- Compact Telemetry Summary Strip -->
+      <div class="mt-3 grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
+        <div class="rounded-lg border border-slate-800/80 bg-slate-900/60 px-3 py-1.5 flex items-center justify-between">
+          <span class="text-slate-400">Matching Flights</span>
+          <span id="statCount" class="font-mono-tech font-bold text-cyan-300 text-sm">0</span>
+        </div>
+        <div class="rounded-lg border border-slate-800/80 bg-slate-900/60 px-3 py-1.5 flex items-center justify-between">
+          <span class="text-slate-400">Max Duration</span>
+          <span id="statMaxDur" class="font-mono-tech font-bold text-amber-300 text-sm">--</span>
+        </div>
+        <div class="rounded-lg border border-slate-800/80 bg-slate-900/60 px-3 py-1.5 flex items-center justify-between">
+          <span class="text-slate-400">Max Range</span>
+          <span id="statMaxDist" class="font-mono-tech font-bold text-emerald-300 text-sm">--</span>
+        </div>
+        <div class="rounded-lg border border-slate-800/80 bg-slate-900/60 px-3 py-1.5 flex items-center justify-between">
+          <span class="text-slate-400">Selected Leg</span>
+          <span id="statSelected" class="font-mono-tech font-bold text-slate-200 truncate max-w-[110px]">NONE</span>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Content -->
+  <main class="mx-auto w-full max-w-7xl flex-1 px-3 sm:px-6 py-4 space-y-4">
+
+    <!-- Filter & Search Control Deck -->
+    <section class="glass-panel rounded-2xl p-3.5 sm:p-4 space-y-3.5">
+      <!-- Row 1: Duration Pills + VA Dropdown -->
+      <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
+        <!-- Quick Duration Filter Pills (Default: 13h+) -->
+        <div class="space-y-1.5">
+          <div class="flex items-center justify-between gap-2">
+            <span class="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+              Flight Duration Filter <span class="text-cyan-400/80 normal-case font-normal">(Default: 13h+)</span>
+            </span>
+          </div>
+          <div id="durationPills" class="flex flex-wrap gap-1.5" role="group" aria-label="Minimum duration filter">
+            <button data-min-hours="0" type="button" class="dur-pill rounded-lg border px-3 py-1.5 font-mono-tech text-xs font-semibold transition cursor-pointer">All</button>
+            <button data-min-hours="13" type="button" class="dur-pill rounded-lg border px-3 py-1.5 font-mono-tech text-xs font-semibold transition cursor-pointer">13h+</button>
+            <button data-min-hours="14" type="button" class="dur-pill rounded-lg border px-3 py-1.5 font-mono-tech text-xs font-semibold transition cursor-pointer">14h+</button>
+            <button data-min-hours="15" type="button" class="dur-pill rounded-lg border px-3 py-1.5 font-mono-tech text-xs font-semibold transition cursor-pointer">15h+</button>
+            <button data-min-hours="16" type="button" class="dur-pill rounded-lg border px-3 py-1.5 font-mono-tech text-xs font-semibold transition cursor-pointer">16h+</button>
+          </div>
+        </div>
+
+        <!-- VA / Source Filter Dropdown + Sort -->
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 lg:w-[460px]">
+          <div>
+            <label for="vaFilterSelect" class="block text-[11px] font-semibold uppercase tracking-wider text-slate-400 mb-1">
+              VA / Route Source
+            </label>
+            <select
+              id="vaFilterSelect"
+              class="w-full rounded-xl border border-slate-700/90 bg-slate-900/90 px-3 py-2 text-xs sm:text-sm font-medium text-slate-100 focus:border-cyan-400 focus:outline-none"
+            >
+              <option value="ALL">All Sources (Active VAs + Real-World)</option>
+              <option value="Air India Virtual">Air India Virtual (Active VA)</option>
+              <option value="Infinite Flight Philippines Group">Infinite Flight Philippines Group (Active VA)</option>
+              <option value="China Southern Airlines VA">China Southern Airlines VA (Active VA)</option>
+              <option value="Real-World Long-Haul">Real-World Long-Haul (13h+ Reference)</option>
+            </select>
+          </div>
+
+          <div>
+            <label for="sortSelect" class="block text-[11px] font-semibold uppercase tracking-wider text-slate-400 mb-1">
+              Sort Routes By
+            </label>
+            <select
+              id="sortSelect"
+              class="w-full rounded-xl border border-slate-700/90 bg-slate-900/90 px-3 py-2 text-xs sm:text-sm font-medium text-slate-100 focus:border-cyan-400 focus:outline-none"
+            >
+              <option value="duration_desc">Longest Duration First</option>
+              <option value="distance_desc">Longest Distance (NM) First</option>
+              <option value="duration_asc">Shortest Duration First</option>
+              <option value="va_asc">VA / Source (A–Z)</option>
+            </select>
+          </div>
+        </div>
+      </div>
+
+      <!-- Row 2: Quick VA Chips + Search Box -->
+      <div class="flex flex-col md:flex-row md:items-center justify-between gap-3 pt-2 border-t border-slate-800/80">
+        <!-- Quick VA Chips -->
+        <div class="flex flex-wrap gap-1.5" id="vaChips">
+          <button type="button" data-va="ALL" class="va-chip rounded-full border px-3 py-1 text-xs font-medium transition cursor-pointer">All</button>
+          <button type="button" data-va="Air India Virtual" class="va-chip rounded-full border px-3 py-1 text-xs font-medium transition cursor-pointer">Air India Virtual</button>
+          <button type="button" data-va="Infinite Flight Philippines Group" class="va-chip rounded-full border px-3 py-1 text-xs font-medium transition cursor-pointer">IF Philippines Group</button>
+          <button type="button" data-va="China Southern Airlines VA" class="va-chip rounded-full border px-3 py-1 text-xs font-medium transition cursor-pointer">China Southern VA</button>
+          <button type="button" data-va="Real-World Long-Haul" class="va-chip rounded-full border px-3 py-1 text-xs font-medium transition cursor-pointer">Real-World 13h+</button>
+        </div>
+
+        <!-- Search Input -->
+        <div class="relative w-full md:w-72">
+          <input
+            id="searchInput"
+            type="text"
+            placeholder="Search ICAO, city, flight #, aircraft..."
+            class="w-full rounded-xl border border-slate-700/90 bg-slate-900/90 pl-3.5 pr-8 py-2 text-xs sm:text-sm text-slate-100 placeholder-slate-500 focus:border-cyan-400 focus:outline-none"
+          />
+          <button
+            id="clearSearchBtn"
+            type="button"
+            aria-label="Clear search"
+            class="hidden absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white text-xs px-1 cursor-pointer"
+          >
+            ✕
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Main Split Workspace: Interactive World Map + Dispatch Cards -->
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
+
+      <!-- Left / Top on Mobile: Interactive World Flight Map -->
+      <section class="lg:col-span-6 glass-panel rounded-2xl p-3.5 sm:p-4 lg:sticky lg:top-24">
+        <div class="flex items-center justify-between gap-2 mb-2.5">
+          <div>
+            <h2 class="text-sm font-bold text-white flex items-center gap-2">
+              <span>GREAT-CIRCLE ROUTE PLOTTER</span>
+              <span id="mapModeBadge" class="rounded bg-slate-800 px-1.5 py-0.5 font-mono-tech text-[10px] text-cyan-300">
+                LIVE MAP
+              </span>
+            </h2>
+            <p class="text-[11px] text-slate-400">
+              Tap any airport marker or route line • Select a dispatch card to focus
+            </p>
+          </div>
+          <button
+            id="focusAllRoutesBtn"
+            type="button"
+            class="rounded-lg border border-slate-700 bg-slate-800/80 px-2.5 py-1 text-[11px] font-medium text-slate-200 hover:border-cyan-400/50 hover:text-cyan-200 transition cursor-pointer"
+          >
+            Fit All
+          </button>
+        </div>
+
+        <!-- Map Container -->
+        <div id="mapContainer" class="border border-slate-800"></div>
+
+        <!-- Selected Flight Telemetry Bar Below Map -->
+        <div id="selectedRouteBar" class="mt-3 rounded-xl border border-slate-800 bg-slate-900/80 p-3 text-xs">
+          <div class="text-slate-400">
+            Select any flight card below or tap a route on the map to inspect great-circle leg details.
+          </div>
+        </div>
+      </section>
+
+      <!-- Right / Bottom on Mobile: Dispatch Cards List -->
+      <section class="lg:col-span-6 space-y-3">
+        <div class="flex items-center justify-between px-1">
+          <h2 class="text-sm font-bold text-white">
+            FLIGHT DISPATCH RELEASES
+            <span class="ml-1.5 font-mono-tech text-xs font-normal text-slate-400" id="resultsSubtitle">(Showing 13h+ flights)</span>
+          </h2>
+          <span class="text-[11px] text-slate-400 hidden sm:inline">Click card to plot • Copy for IF plan</span>
+        </div>
+
+        <div id="dispatchCardsContainer" class="space-y-3"></div>
+
+        <!-- Empty State -->
+        <div id="emptyState" class="hidden glass-panel rounded-2xl p-8 text-center space-y-2">
+          <p class="font-mono-tech text-sm font-semibold text-amber-300">NO LONG-HAUL ROUTES MATCH CURRENT FILTER</p>
+          <p class="text-xs text-slate-400 max-w-md mx-auto">
+            Try lowering the duration filter (for example from 15h+ to 13h+), switching VA sources, or clearing your search text.
+          </p>
+          <button
+            id="emptyResetBtn"
+            type="button"
+            class="mt-2 inline-flex items-center rounded-xl border border-cyan-400/40 bg-cyan-500/15 px-4 py-2 text-xs font-semibold text-cyan-200 hover:bg-cyan-500/25 cursor-pointer"
+          >
+            Show Default (13h+) Flights
+          </button>
+        </div>
+      </section>
+
+    </div>
+  </main>
+
+  <!-- Footer -->
+  <footer class="mt-8 border-t border-slate-800/80 bg-[#06090f] py-4 px-3 sm:px-6 text-center text-xs text-slate-500">
+    IFVA Long-Haul Flight Hub • Active Roster: Air India Virtual, Infinite Flight Philippines Group, China Southern Airlines VA + Real-World 13h+ Reference
+  </footer>
+
+  <!-- Add / Manage Custom Route Modal -->
+  <div id="customRouteModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/75 p-3 sm:p-4 backdrop-blur-sm">
+    <div class="w-full max-w-xl max-h-[92vh] overflow-y-auto rounded-2xl border border-slate-700 bg-[#0d1420] p-4 sm:p-6 shadow-2xl">
+      <div class="flex items-center justify-between border-b border-slate-800 pb-3 mb-4">
+        <div>
+          <h3 class="text-base font-bold text-white">Add Custom Long-Haul Route</h3>
+          <p class="text-xs text-slate-400">Saved locally in your browser (localStorage) for future IF sessions</p>
+        </div>
+        <button
+          id="closeModalBtn"
+          type="button"
+          class="rounded-lg border border-slate-700 bg-slate-800 px-2.5 py-1 text-xs font-semibold text-slate-300 hover:text-white cursor-pointer"
+        >
+          ✕ Close
+        </button>
+      </div>
+
+      <form id="customRouteForm" class="space-y-3.5 text-xs sm:text-sm">
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-semibold text-slate-300 mb-1">VA / Route Source *</label>
+            <select id="crVa" required class="w-full rounded-xl border border-slate-700 bg-slate-900 px-3 py-2 text-slate-100 focus:border-cyan-400 focus:outline-none">
+              <option value="Air India Virtual">Air India Virtual</option>
+              <option value="Infinite Flight Philippines Group">Infinite Flight Philippines Group</option>
+              <option value="China Southern Airlines VA">China Southern Airlines VA</option>
+              <option value="Real-World Long-Haul">Real-World Long-Haul</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-300 mb-1">Flight Number / Callsign *</label>
+            <input id="crFlightNo" type="text" required placeholder="e.g. AIC191 / CSN327" class="w-full rounded-xl border border-slate-700 bg-slate-900 px-3 py-2 font-mono-tech text-slate-100 focus:border-cyan-400 focus:outline-none" />
+          </div>
+        </div>
+
+        <!-- Origin Airport -->
+        <div class="rounded-xl border border-slate-800 bg-slate-900/50 p-3 space-y-2.5">
+          <div class="text-xs font-semibold uppercase tracking-wider text-cyan-300">Origin Airport</div>
+          <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
+            <div>
+              <label class="block text-[11px] text-slate-400 mb-1">ICAO *</label>
+              <input id="crOrigIcao" type="text" required maxlength="4" placeholder="VIDP" class="w-full rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5 font-mono-tech uppercase text-slate-100 focus:border-cyan-400 focus:outline-none" />
+            </div>
+            <div>
+              <label class="block text-[11px] text-slate-400 mb-1">IATA *</label>
+              <input id="crOrigIata" type="text" required maxlength="3" placeholder="DEL" class="w-full rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5 font-mono-tech uppercase text-slate-100 focus:border-cyan-400 focus:outline-none" />
+            </div>
+            <div class="col-span-2">
+              <label class="block text-[11px] text-slate-400 mb-1">City *</label>
+              <input id="crOrigCity" type="text" required placeholder="Delhi" class="w-full rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-slate-100 focus:border-cyan-400 focus:outline-none" />
+            </div>
+          </div>
+          <div class="grid grid-cols-2 gap-2">
+            <div>
+              <label class="block text-[11px] text-slate-400 mb-1">Latitude (-90 to 90) *</label>
+              <input id="crOrigLat" type="number" step="any" min="-90" max="90" required placeholder="28.5562" class="w-full rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5 font-mono-tech text-slate-100 focus:border-cyan-400 focus:outline-none" />
+            </div>
+            <div>
+              <label class="block text-[11px] text-slate-400 mb-1">Longitude (-180 to 180) *</label>
+              <input id="crOrigLon" type="number" step="any" min="-180" max="180" required placeholder="77.1000" class="w-full rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5 font-mono-tech text-slate-100 focus:border-cyan-400 focus:outline-none" />
+            </div>
+          </div>
+        </div>
+
+        <!-- Destination Airport -->
+        <div class="rounded-xl border border-slate-800 bg-slate-900/50 p-3 space-y-2.5">
+          <div class="text-xs font-semibold uppercase tracking-wider text-amber-300">Destination Airport</div>
+          <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
+            <div>
+              <label class="block text-[11px] text-slate-400 mb-1">ICAO *</label>
+              <input id="crDestIcao" type="text" required maxlength="4" placeholder="KSFO" class="w-full rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5 font-mono-tech uppercase text-slate-100 focus:border-cyan-400 focus:outline-none" />
+            </div>
+            <div>
+              <label class="block text-[11px] text-slate-400 mb-1">IATA *</label>
+              <input id="crDestIata" type="text" required maxlength="3" placeholder="SFO" class="w-full rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5 font-mono-tech uppercase text-slate-100 focus:border-cyan-400 focus:outline-none" />
+            </div>
+            <div class="col-span-2">
+              <label class="block text-[11px] text-slate-400 mb-1">City *</label>
+              <input id="crDestCity" type="text" required placeholder="San Francisco" class="w-full rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-slate-100 focus:border-cyan-400 focus:outline-none" />
+            </div>
+          </div>
+          <div class="grid grid-cols-2 gap-2">
+            <div>
+              <label class="block text-[11px] text-slate-400 mb-1">Latitude (-90 to 90) *</label>
+              <input id="crDestLat" type="number" step="any" min="-90" max="90" required placeholder="37.6213" class="w-full rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5 font-mono-tech text-slate-100 focus:border-cyan-400 focus:outline-none" />
+            </div>
+            <div>
+              <label class="block text-[11px] text-slate-400 mb-1">Longitude (-180 to 180) *</label>
+              <input id="crDestLon" type="number" step="any" min="-180" max="180" required placeholder="-122.3790" class="w-full rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5 font-mono-tech text-slate-100 focus:border-cyan-400 focus:outline-none" />
+            </div>
+          </div>
+        </div>
+
+        <!-- Duration, Aircraft & Notes -->
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <div>
+            <label class="block text-xs font-semibold text-slate-300 mb-1">Duration (Hours) *</label>
+            <input id="crDuration" type="number" step="0.1" min="1" max="24" required placeholder="15.5" class="w-full rounded-xl border border-slate-700 bg-slate-900 px-3 py-2 font-mono-tech text-slate-100 focus:border-cyan-400 focus:outline-none" />
+            <span class="text-[10px] text-slate-400">e.g. 15.5 = 15h 30m</span>
+          </div>
+          <div class="sm:col-span-2">
+            <label class="block text-xs font-semibold text-slate-300 mb-1">Aircraft Type *</label>
+            <input id="crAircraft" type="text" required placeholder="e.g. A350-900, B777-300ER, B787-9" class="w-full rounded-xl border border-slate-700 bg-slate-900 px-3 py-2 font-mono-tech text-slate-100 focus:border-cyan-400 focus:outline-none" />
+          </div>
+        </div>
+
+        <div>
+          <label class="block text-xs font-semibold text-slate-300 mb-1">Operational / Crew Notes</label>
+          <input id="crNotes" type="text" placeholder="e.g. ETOPS-180, Pacific crossing, night ops..." class="w-full rounded-xl border border-slate-700 bg-slate-900 px-3 py-2 text-slate-100 focus:border-cyan-400 focus:outline-none" />
+        </div>
+
+        <div class="flex items-center justify-between gap-3 pt-2 border-t border-slate-800">
+          <button
+            id="clearCustomRoutesBtn"
+            type="button"
+            class="rounded-xl border border-rose-500/30 bg-rose-500/10 px-3 py-2 text-xs font-semibold text-rose-300 hover:bg-rose-500/20 cursor-pointer"
+          >
+            Clear Custom Routes
+          </button>
+          <button
+            type="submit"
+            class="rounded-xl border border-cyan-400/50 bg-cyan-500 px-4 py-2 text-xs sm:text-sm font-bold text-slate-950 hover:bg-cyan-400 transition cursor-pointer"
+          >
+            Save to Hub
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <script>
+    /**
+     * IFVA Long-Haul Flight Hub
+     * Curated catalog strictly using active VAs requested by the user:
+     * - Air India Virtual
+     * - Infinite Flight Philippines Group
+     * - China Southern Airlines VA
+     * - Real-World Long-Haul (13h+ reference flights)
+     * ANA, Air France, and KLM are intentionally excluded as VAs.
+     */
+
+    const STORAGE_KEY_CUSTOM_ROUTES = 'ifva_lh_custom_routes_v1';
+
+    const BASE_ROUTES = [
+      // --- AIR INDIA VIRTUAL (Active VA) ---
+      {
+        id: 'aiv-del-sfo',
+        source: 'Air India Virtual',
+        categoryType: 'VA',
+        flightNumber: 'AI183',
+        origin: { icao: 'VIDP', iata: 'DEL', city: 'Delhi', lat: 28.5562, lon: 77.1000 },
+        destination: { icao: 'KSFO', iata: 'SFO', city: 'San Francisco', lat: 37.6213, lon: -122.3790 },
+        durationHours: 15.5,
+        aircraft: 'B777-200LR / A350-900',
+        notes: 'Trans-Pacific / Polar-track dispatch; monitor step climbs, fuel burn reserves, and long oceanic segments.'
+      },
+      {
+        id: 'aiv-blr-sfo',
+        source: 'Air India Virtual',
+        categoryType: 'VA',
+        flightNumber: 'AI175',
+        origin: { icao: 'VOBL', iata: 'BLR', city: 'Bengaluru', lat: 13.1986, lon: 77.7066 },
+        destination: { icao: 'KSFO', iata: 'SFO', city: 'San Francisco', lat: 37.6213, lon: -122.3790 },
+        durationHours: 16.5,
+        aircraft: 'B777-200LR',
+        notes: 'Ultra-long-haul southern departure into Pacific tracks; verify payload/CI and extended crew duty rest.'
+      },
+      {
+        id: 'aiv-del-jfk',
+        source: 'Air India Virtual',
+        categoryType: 'VA',
+        flightNumber: 'AI101',
+        origin: { icao: 'VIDP', iata: 'DEL', city: 'Delhi', lat: 28.5562, lon: 77.1000 },
+        destination: { icao: 'KJFK', iata: 'JFK', city: 'New York', lat: 40.6413, lon: -73.7781 },
+        durationHours: 15.2,
+        aircraft: 'A350-900 / B777-300ER',
+        notes: 'High-latitude/European-Atlantic routing; check NAT/high-lat navigation waypoints and JFK arrival flow.'
+      },
+      {
+        id: 'aiv-bom-jfk',
+        source: 'Air India Virtual',
+        categoryType: 'VA',
+        flightNumber: 'AI119',
+        origin: { icao: 'VABB', iata: 'BOM', city: 'Mumbai', lat: 19.0896, lon: 72.8656 },
+        destination: { icao: 'KJFK', iata: 'JFK', city: 'New York', lat: 40.6413, lon: -73.7781 },
+        durationHours: 15.8,
+        aircraft: 'B777-300ER / A350-900',
+        notes: 'Arabian Sea to North Atlantic long-haul leg; expect busy East Coast arrival sectors and ~9.5h time shift.'
+      },
+      {
+        id: 'aiv-del-ord',
+        source: 'Air India Virtual',
+        categoryType: 'VA',
+        flightNumber: 'AI127',
+        origin: { icao: 'VIDP', iata: 'DEL', city: 'Delhi', lat: 28.5562, lon: 77.1000 },
+        destination: { icao: 'KORD', iata: 'ORD', city: 'Chicago', lat: 41.9742, lon: -87.9073 },
+        durationHours: 14.8,
+        aircraft: 'B777-300ER',
+        notes: 'Long westbound high-latitude leg into Midwest US; plan alternate airports early before top-of-descent.'
+      },
+
+      // --- INFINITE FLIGHT PHILIPPINES GROUP (Active VA) ---
+      {
+        id: 'ifpg-mnl-sfo',
+        source: 'Infinite Flight Philippines Group',
+        categoryType: 'VA',
+        flightNumber: 'PR104',
+        origin: { icao: 'RPLL', iata: 'MNL', city: 'Manila', lat: 14.5086, lon: 121.0194 },
+        destination: { icao: 'KSFO', iata: 'SFO', city: 'San Francisco', lat: 37.6213, lon: -122.3790 },
+        durationHours: 13.5,
+        aircraft: 'A350-900 / B777-300ER',
+        notes: 'Classic Pacific crossing from Manila to Bay Area; maintain ETOPS compliance and cross-check winds aloft.'
+      },
+      {
+        id: 'ifpg-mnl-jfk',
+        source: 'Infinite Flight Philippines Group',
+        categoryType: 'VA',
+        flightNumber: 'PR126',
+        origin: { icao: 'RPLL', iata: 'MNL', city: 'Manila', lat: 14.5086, lon: 121.0194 },
+        destination: { icao: 'KJFK', iata: 'JFK', city: 'New York', lat: 40.6413, lon: -73.7781 },
+        durationHours: 16.3,
+        aircraft: 'A350-900 / B777-300ER',
+        notes: 'True ultra-long-haul transpacific mission; 12h+ time zone change—ideal for dedicated long-haul IF sessions.'
+      },
+      {
+        id: 'ifpg-mnl-yyz',
+        source: 'Infinite Flight Philippines Group',
+        categoryType: 'VA',
+        flightNumber: 'PR118',
+        origin: { icao: 'RPLL', iata: 'MNL', city: 'Manila', lat: 14.5086, lon: 121.0194 },
+        destination: { icao: 'CYYZ', iata: 'YYZ', city: 'Toronto', lat: 43.6777, lon: -79.6248 },
+        durationHours: 15.6,
+        aircraft: 'A350-900',
+        notes: 'North Pacific to Canadian airspace long-haul; monitor fuel margin against strong jetstream headwinds.'
+      },
+      {
+        id: 'ifpg-mnl-lhr',
+        source: 'Infinite Flight Philippines Group',
+        categoryType: 'VA',
+        flightNumber: 'PR720',
+        origin: { icao: 'RPLL', iata: 'MNL', city: 'Manila', lat: 14.5086, lon: 121.0194 },
+        destination: { icao: 'EGLL', iata: 'LHR', city: 'London', lat: 51.4700, lon: -0.4543 },
+        durationHours: 14.2,
+        aircraft: 'A350-900',
+        notes: 'Southeast Asia to Western Europe long-haul; watch London terminal congestion and STAR constraints.'
+      },
+
+      // --- CHINA SOUTHERN AIRLINES VA (Active VA) ---
+      {
+        id: 'csn-can-jfk',
+        source: 'China Southern Airlines VA',
+        categoryType: 'VA',
+        flightNumber: 'CZ699',
+        origin: { icao: 'ZGGG', iata: 'CAN', city: 'Guangzhou', lat: 23.3924, lon: 113.2988 },
+        destination: { icao: 'KJFK', iata: 'JFK', city: 'New York', lat: 40.6413, lon: -73.7781 },
+        durationHours: 15.8,
+        aircraft: 'B777-300ER / A350-900',
+        notes: 'Guangzhou to New York ultra-long-haul; check transoceanic track routing and long-range reserve fuel.'
+      },
+      {
+        id: 'csn-can-lax',
+        source: 'China Southern Airlines VA',
+        categoryType: 'VA',
+        flightNumber: 'CZ327',
+        origin: { icao: 'ZGGG', iata: 'CAN', city: 'Guangzhou', lat: 23.3924, lon: 113.2988 },
+        destination: { icao: 'KLAX', iata: 'LAX', city: 'Los Angeles', lat: 33.9416, lon: -118.4085 },
+        durationHours: 13.4,
+        aircraft: 'B777-300ER / A350-900',
+        notes: 'Major Pacific corridor into Los Angeles; verify coastal arrival transitions and ETOPS entry/exit points.'
+      },
+      {
+        id: 'csn-can-sfo',
+        source: 'China Southern Airlines VA',
+        categoryType: 'VA',
+        flightNumber: 'CZ657',
+        origin: { icao: 'ZGGG', iata: 'CAN', city: 'Guangzhou', lat: 23.3924, lon: 113.2988 },
+        destination: { icao: 'KSFO', iata: 'SFO', city: 'San Francisco', lat: 37.6213, lon: -122.3790 },
+        durationHours: 13.2,
+        aircraft: 'B777-300ER',
+        notes: 'Pacific long-haul leg into San Francisco; monitor marine layer approaches and parallel runway ops.'
+      },
+      {
+        id: 'csn-can-lhr',
+        source: 'China Southern Airlines VA',
+        categoryType: 'VA',
+        flightNumber: 'CZ303',
+        origin: { icao: 'ZGGG', iata: 'CAN', city: 'Guangzhou', lat: 23.3924, lon: 113.2988 },
+        destination: { icao: 'EGLL', iata: 'LHR', city: 'London', lat: 51.4700, lon: -0.4543 },
+        durationHours: 13.5,
+        aircraft: 'A350-900 / B787-9',
+        notes: 'Eurasian long-haul dispatch from Guangzhou to Heathrow; track FIR handoffs across Central Asia & Europe.'
+      },
+
+      // --- REAL-WORLD LONG-HAUL (13h+ Reference Mode) ---
+      {
+        id: 'rw-sin-jfk',
+        source: 'Real-World Long-Haul',
+        categoryType: 'REAL_WORLD',
+        flightNumber: 'SQ24',
+        origin: { icao: 'WSSS', iata: 'SIN', city: 'Singapore', lat: 1.3644, lon: 103.9915 },
+        destination: { icao: 'KJFK', iata: 'JFK', city: 'New York', lat: 40.6413, lon: -73.7781 },
+        durationHours: 18.5,
+        aircraft: 'A350-900ULR',
+        notes: 'Benchmark world ultra-long-haul flight (~8,285 NM); demands strict fuel/step-climb discipline in IF.'
+      },
+      {
+        id: 'rw-doh-akl',
+        source: 'Real-World Long-Haul',
+        categoryType: 'REAL_WORLD',
+        flightNumber: 'QR920',
+        origin: { icao: 'OTHH', iata: 'DOH', city: 'Doha', lat: 25.2731, lon: 51.6081 },
+        destination: { icao: 'NZAA', iata: 'AKL', city: 'Auckland', lat: -37.0082, lon: 174.7850 },
+        durationHours: 16.8,
+        aircraft: 'B777-200LR / A350-1000',
+        notes: 'Extreme distance (~7,850 NM) across Indian Ocean and Southern Ocean; check ETOPS alternates carefully.'
+      },
+      {
+        id: 'rw-dxb-akl',
+        source: 'Real-World Long-Haul',
+        categoryType: 'REAL_WORLD',
+        flightNumber: 'EK448',
+        origin: { icao: 'OMDB', iata: 'DXB', city: 'Dubai', lat: 25.2532, lon: 55.3657 },
+        destination: { icao: 'NZAA', iata: 'AKL', city: 'Auckland', lat: -37.0082, lon: 174.7850 },
+        durationHours: 16.4,
+        aircraft: 'A350-900 / B777-200LR',
+        notes: 'Long-range Middle East to New Zealand reference route; heavy fuel load and high initial cruise weight.'
+      },
+      {
+        id: 'rw-del-sfo-ref',
+        source: 'Real-World Long-Haul',
+        categoryType: 'REAL_WORLD',
+        flightNumber: 'RW-DEL-SFO',
+        origin: { icao: 'VIDP', iata: 'DEL', city: 'Delhi', lat: 28.5562, lon: 77.1000 },
+        destination: { icao: 'KSFO', iata: 'SFO', city: 'San Francisco', lat: 37.6213, lon: -122.3790 },
+        durationHours: 15.5,
+        aircraft: 'A350-900 / B777-200LR',
+        notes: 'Real-world ultra-long-haul reference (~6,670 NM) for India–US West Coast planning.'
+      },
+      {
+        id: 'rw-hnd-jfk',
+        source: 'Real-World Long-Haul',
+        categoryType: 'REAL_WORLD',
+        flightNumber: 'RW-TYO-NYC',
+        origin: { icao: 'RJTT', iata: 'HND', city: 'Tokyo', lat: 35.5494, lon: 139.7798 },
+        destination: { icao: 'KJFK', iata: 'JFK', city: 'New York', lat: 40.6413, lon: -73.7781 },
+        durationHours: 13.8,
+        aircraft: 'A350-1000 / B777-300ER',
+        notes: 'Real-world transpacific reference flight (~5,860 NM); fast cruise with strong seasonal winds.'
+      }
+    ];
+
+    // Application State
+    const state = {
+      minHours: 13, // Default quick filter: 13h+
+      vaFilter: 'ALL',
+      sortBy: 'duration_desc',
+      searchQuery: '',
+      selectedRouteId: null,
+      customRoutes: []
+    };
+
+    // Map State
+    let leafletMap = null;
+    let mapLayersGroup = null;
+    let isUsingLeaflet = false;
+
+    // Load custom routes from localStorage safely
+    function loadCustomRoutes() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY_CUSTOM_ROUTES);
+        if (!raw) return [];
+        const parsed = JSON.parse(raw);
+        return Array.isArray(parsed) ? parsed : [];
+      } catch (err) {
+        console.warn('Could not read custom routes from localStorage:', err);
+        return [];
+      }
+    }
+
+    function saveCustomRoutes(routes) {
+      try {
+        localStorage.setItem(STORAGE_KEY_CUSTOM_ROUTES, JSON.stringify(routes));
+      } catch (err) {
+        console.warn('Could not save custom routes to localStorage:', err);
+      }
+    }
+
+    // Haversine Great-Circle Distance in Nautical Miles (1 NM = 1.852 km)
+    function calculateDistanceNM(lat1, lon1, lat2, lon2) {
+      const toRad = (deg) => (deg * Math.PI) / 180;
+      const R_KM = 6371;
+      const dLat = toRad(lat2 - lat1);
+      const dLon = toRad(lon2 - lon1);
+      const a =
+        Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+        Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) *
+        Math.sin(dLon / 2) * Math.sin(dLon / 2);
+      const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+      const distKm = R_KM * c;
+      return Math.round(distKm / 1.852);
+    }
+
+    // Format hours decimal (e.g. 15.5 -> "15h 30m")
+    function formatDuration(hours) {
+      const totalMins = Math.round(Number(hours) * 60);
+      const h = Math.floor(totalMins / 60);
+      const m = totalMins % 60;
+      return m > 0 ? `${h}h ${m}m` : `${h}h 00m`;
+    }
+
+    // Generate interpolated points along a great-circle arc (handling antimeridian cleanly)
+    function getGreatCirclePoints(lat1, lon1, lat2, lon2, segments = 48) {
+      const toRad = (d) => (d * Math.PI) / 180;
+      const toDeg = (r) => (r * 180) / Math.PI;
+
+      const φ1 = toRad(lat1);
+      const λ1 = toRad(lon1);
+      const φ2 = toRad(lat2);
+      const λ2 = toRad(lon2);
+
+      const d = 2 * Math.asin(
+        Math.sqrt(
+          Math.sin((φ2 - φ1) / 2) ** 2 +
+          Math.cos(φ1) * Math.cos(φ2) * Math.sin((λ2 - λ1) / 2) ** 2
+        )
+      );
+
+      if (d === 0) return [[lat1, lon1], [lat2, lon2]];
+
+      const points = [];
+      for (let i = 0; i <= segments; i++) {
+        const f = i / segments;
+        const A = Math.sin((1 - f) * d) / Math.sin(d);
+        const B = Math.sin(f * d) / Math.sin(d);
+
+        const x = A * Math.cos(φ1) * Math.cos(λ1) + B * Math.cos(φ2) * Math.cos(λ2);
+        const y = A * Math.cos(φ1) * Math.sin(λ1) + B * Math.cos(φ2) * Math.sin(λ2);
+        const z = A * Math.sin(φ1) + B * Math.sin(φ2);
+
+        const φi = Math.atan2(z, Math.sqrt(x * x + y * y));
+        let λi = Math.atan2(y, x);
+        let lonDeg = toDeg(λi);
+
+        // Normalize longitude into [-180, 180]
+        if (lonDeg > 180) lonDeg -= 360;
+        if (lonDeg < -180) lonDeg += 360;
+
+        points.push([toDeg(φi), lonDeg]);
+      }
+      return points;
+    }
+
+    // Split polyline if it crosses the +/-180 dateline so Leaflet doesn't draw a horizontal streak across the world
+    function splitPolylineAtDateline(coords) {
+      if (!coords.length) return [];
+      const segments = [];
+      let current = [coords[0]];
+
+      for (let i = 1; i < coords.length; i++) {
+        const prevLon = coords[i - 1][1];
+        const currLon = coords[i][1];
+        if (Math.abs(currLon - prevLon) > 180) {
+          segments.push(current);
+          current = [coords[i]];
+        } else {
+          current.push(coords[i]);
+        }
+      }
+      if (current.length) segments.push(current);
+      return segments;
+    }
+
+    // Toast notification helper
+    let toastTimeout = null;
+    function showToast(msg, accent = 'cyan') {
+      const banner = document.getElementById('toastBanner');
+      const dot = document.getElementById('toastDot');
+      const text = document.getElementById('toastMessage');
+      text.textContent = msg;
+
+      dot.className = 'h-2.5 w-2.5 rounded-full shrink-0 ' + (
+        accent === 'emerald' ? 'bg-emerald-400' :
+        accent === 'amber' ? 'bg-amber-400' :
+        'bg-cyan-400'
+      );
+
+      banner.classList.remove('hidden');
+      clearTimeout(toastTimeout);
+      toastTimeout = setTimeout(() => {
+        banner.classList.add('hidden');
+      }, 2800);
+    }
+
+    // Combine base + custom routes
+    function getAllRoutes() {
+      return [...state.customRoutes, ...BASE_ROUTES].map((r) => ({
+        ...r,
+        distanceNM: r.distanceNM || calculateDistanceNM(r.origin.lat, r.origin.lon, r.destination.lat, r.destination.lon)
+      }));
+    }
+
+    // Filter and sort active routes
+    function getFilteredRoutes() {
+      const q = state.searchQuery.trim().toLowerCase();
+
+      const filtered = getAllRoutes().filter((route) => {
+        // Duration filter
+        if (state.minHours > 0 && Number(route.durationHours) < state.minHours) {
+          return false;
+        }
+        // VA / Source filter
+        if (state.vaFilter !== 'ALL' && route.source !== state.vaFilter) {
+          return false;
+        }
+        // Text search
+        if (q) {
+          const haystack = [
+            route.source,
+            route.flightNumber,
+            route.origin.icao,
+            route.origin.iata,
+            route.origin.city,
+            route.destination.icao,
+            route.destination.iata,
+            route.destination.city,
+            route.aircraft,
+            route.notes || ''
+          ].join(' ').toLowerCase();
+
+          if (!haystack.includes(q)) return false;
+        }
+        return true;
+      });
+
+      filtered.sort((a, b) => {
+        if (state.sortBy === 'duration_desc') return b.durationHours - a.durationHours;
+        if (state.sortBy === 'duration_asc') return a.durationHours - b.durationHours;
+        if (state.sortBy === 'distance_desc') return b.distanceNM - a.distanceNM;
+        if (state.sortBy === 'va_asc') return a.source.localeCompare(b.source);
+        return 0;
+      });
+
+      return filtered;
+    }
+
+    // Source badge styling
+    function getSourceBadgeClasses(source) {
+      if (source === 'Air India Virtual') {
+        return 'border-amber-500/40 bg-amber-500/15 text-amber-200';
+      }
+      if (source === 'Infinite Flight Philippines Group') {
+        return 'border-cyan-500/40 bg-cyan-500/15 text-cyan-200';
+      }
+      if (source === 'China Southern Airlines VA') {
+        return 'border-sky-500/40 bg-sky-500/15 text-sky-200';
+      }
+      return 'border-emerald-500/40 bg-emerald-500/15 text-emerald-200';
+    }
+
+    // Update filter control visual states
+    function syncFilterUI() {
+      // Duration pills
+      document.querySelectorAll('.dur-pill').forEach((btn) => {
+        const hrs = Number(btn.dataset.minHours);
+        const active = hrs === state.minHours;
+        btn.className = 'dur-pill rounded-lg border px-3 py-1.5 font-mono-tech text-xs font-semibold transition cursor-pointer ' + (
+          active
+            ? 'border-cyan-400 bg-cyan-500/20 text-cyan-200 shadow-sm'
+            : 'border-slate-700/80 bg-slate-900/70 text-slate-400 hover:border-slate-600 hover:text-slate-200'
+        );
+      });
+
+      // VA select & chips
+      const vaSelect = document.getElementById('vaFilterSelect');
+      if (vaSelect.value !== state.vaFilter) {
+        vaSelect.value = state.vaFilter;
+      }
+
+      document.querySelectorAll('.va-chip').forEach((chip) => {
+        const vaVal = chip.dataset.va;
+        const active = vaVal === state.vaFilter;
+        chip.className = 'va-chip rounded-full border px-3 py-1 text-xs font-medium transition cursor-pointer ' + (
+          active
+            ? 'border-cyan-400/70 bg-cyan-500/20 text-cyan-200'
+            : 'border-slate-800 bg-slate-900/70 text-slate-400 hover:border-slate-700 hover:text-slate-200'
+        );
+      });
+
+      // Clear search button
+      const clearSearchBtn = document.getElementById('clearSearchBtn');
+      clearSearchBtn.classList.toggle('hidden', !state.searchQuery.trim());
+
+      // Subtitle
+      const sub = document.getElementById('resultsSubtitle');
+      sub.textContent = state.minHours > 0 ? `(Showing ${state.minHours}h+ flights)` : '(Showing all durations)';
+    }
+
+    // Update top telemetry stats
+    function updateStats(routes) {
+      document.getElementById('statCount').textContent = String(routes.length);
+
+      if (routes.length > 0) {
+        const maxDur = Math.max(...routes.map((r) => Number(r.durationHours)));
+        const maxDist = Math.max(...routes.map((r) => Number(r.distanceNM)));
+        document.getElementById('statMaxDur').textContent = formatDuration(maxDur);
+        document.getElementById('statMaxDist').textContent = `${maxDist.toLocaleString()} NM`;
+      } else {
+        document.getElementById('statMaxDur').textContent = '--';
+        document.getElementById('statMaxDist').textContent = '--';
+      }
+
+      const selected = routes.find((r) => r.id === state.selectedRouteId);
+      document.getElementById('statSelected').textContent = selected
+        ? `${selected.origin.iata}→${selected.destination.iata}`
+        : 'NONE';
+    }
+
+    // Render Dispatch Cards
+    function renderDispatchCards(routes) {
+      const container = document.getElementById('dispatchCardsContainer');
+      const emptyState = document.getElementById('emptyState');
+
+      container.innerHTML = '';
+
+      if (routes.length === 0) {
+        emptyState.classList.remove('hidden');
+        return;
+      }
+      emptyState.classList.add('hidden');
+
+      routes.forEach((route) => {
+        const isSelected = route.id === state.selectedRouteId;
+        const card = document.createElement('article');
+        card.className = `dispatch-card rounded-2xl p-3.5 sm:p-4 cursor-pointer ${isSelected ? 'selected-route' : ''}`;
+        card.dataset.routeId = route.id;
+
+        const badgeClass = getSourceBadgeClasses(route.source);
+        const typeLabel = route.categoryType === 'REAL_WORLD' ? 'REAL-WORLD' : 'ACTIVE VA';
+
+        card.innerHTML = `
+          <!-- Top Row: VA/Source Badge + Flight Number + Duration -->
+          <div class="flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b border-slate-800/80">
+            <div class="flex items-center gap-2 flex-wrap">
+              <span class="rounded-md border px-2 py-0.5 text-[11px] font-semibold ${badgeClass}">
+                ${escapeHtml(route.source)}
+              </span>
+              <span class="rounded bg-slate-800/90 px-1.5 py-0.5 font-mono-tech text-[10px] font-semibold text-slate-300">
+                ${typeLabel}
+              </span>
+              ${route.isCustom ? '<span class="rounded bg-purple-500/20 border border-purple-400/30 px-1.5 py-0.5 font-mono-tech text-[10px] text-purple-200">CUSTOM</span>' : ''}
+            </div>
+            <div class="flex items-center gap-2">
+              <span class="font-mono-tech text-xs font-bold text-white bg-slate-800 px-2 py-0.5 rounded">
+                ${escapeHtml(route.flightNumber)}
+              </span>
+              <span class="font-mono-tech text-xs font-bold text-cyan-300">
+                ${formatDuration(route.durationHours)}
+              </span>
+            </div>
+          </div>
+
+          <!-- Middle Row: Origin -> Destination -->
+          <div class="my-3 grid grid-cols-11 items-center gap-2">
+            <div class="col-span-5">
+              <div class="flex items-baseline gap-1.5">
+                <span class="font-mono-tech text-lg sm:text-xl font-bold text-white">${escapeHtml(route.origin.icao)}</span>
+                <span class="font-mono-tech text-xs font-semibold text-cyan-400">/${escapeHtml(route.origin.iata)}</span>
+              </div>
+              <div class="text-xs text-slate-300 truncate">${escapeHtml(route.origin.city)}</div>
+            </div>
+
+            <div class="col-span-1 flex flex-col items-center justify-center text-slate-500">
+              <span class="text-cyan-400 font-mono-tech text-sm">✈</span>
+              <span class="text-[9px] font-mono-tech text-slate-500">GC</span>
+            </div>
+
+            <div class="col-span-5 text-right">
+              <div class="flex items-baseline justify-end gap-1.5">
+                <span class="font-mono-tech text-xs font-semibold text-amber-400">/${escapeHtml(route.destination.iata)}</span>
+                <span class="font-mono-tech text-lg sm:text-xl font-bold text-white">${escapeHtml(route.destination.icao)}</span>
+              </div>
+              <div class="text-xs text-slate-300 truncate">${escapeHtml(route.destination.city)}</div>
+            </div>
+          </div>
+
+          <!-- Telemetry Strip: Aircraft & Great-Circle Distance -->
+          <div class="grid grid-cols-2 gap-2 rounded-xl border border-slate-800/80 bg-slate-950/60 px-3 py-2 text-xs mb-2.5">
+            <div>
+              <span class="text-[10px] uppercase tracking-wider text-slate-500 block">Aircraft</span>
+              <span class="font-mono-tech font-semibold text-slate-100">${escapeHtml(route.aircraft)}</span>
+            </div>
+            <div class="text-right">
+              <span class="text-[10px] uppercase tracking-wider text-slate-500 block">Great-Circle</span>
+              <span class="font-mono-tech font-semibold text-emerald-300">${Number(route.distanceNM).toLocaleString()} NM</span>
+            </div>
+          </div>
+
+          <!-- Operational Notes -->
+          <p class="text-xs text-slate-400 leading-relaxed mb-3">
+            ${escapeHtml(route.notes || 'Long-haul dispatch leg; verify fuel reserves, alternates, and flight plan waypoints.')}
+          </p>
+
+          <!-- Footer Actions: Select on Map & Copy Dispatch -->
+          <div class="flex items-center justify-between gap-2 pt-2 border-t border-slate-800/70">
+            <span class="text-[11px] font-mono-tech ${isSelected ? 'text-cyan-300 font-semibold' : 'text-slate-500'}">
+              ${isSelected ? '● PLOTTED & FOCUSED ON MAP' : 'Tap card to focus route'}
+            </span>
+            <button
+              type="button"
+              data-copy-id="${route.id}"
+              class="copy-dispatch-btn inline-flex items-center gap-1.5 rounded-lg border border-cyan-500/35 bg-cyan-500/10 px-3 py-1.5 font-mono-tech text-xs font-semibold text-cyan-200 hover:bg-cyan-500/20 active:scale-[0.98] transition cursor-pointer"
+            >
+              <span>Copy Dispatch</span>
+            </button>
+          </div>
+        `;
+
+        // Card click selects & focuses route on map
+        card.addEventListener('click', (e) => {
+          if (e.target.closest('.copy-dispatch-btn')) return;
+          selectRoute(route.id, true);
+        });
+
+        // Copy Dispatch button
+        const copyBtn = card.querySelector('.copy-dispatch-btn');
+        copyBtn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          copyDispatchToClipboard(route, copyBtn);
+        });
+
+        container.appendChild(card);
+      });
+    }
+
+    // Render Selected Route Telemetry Bar below Map
+    function renderSelectedRouteBar(routes) {
+      const bar = document.getElementById('selectedRouteBar');
+      const route = routes.find((r) => r.id === state.selectedRouteId);
+
+      if (!route) {
+        bar.innerHTML = `
+          <div class="flex items-center justify-between gap-2 text-slate-400">
+            <span>Select any dispatch card or tap a route on the map to inspect leg telemetry.</span>
+            <span class="font-mono-tech text-[11px] text-cyan-400 shrink-0">${routes.length} ACTIVE</span>
+          </div>
+        `;
+        return;
+      }
+
+      bar.innerHTML = `
+        <div class="flex flex-wrap items-center justify-between gap-2 mb-1.5">
+          <div class="flex items-center gap-2">
+            <span class="font-mono-tech font-bold text-cyan-300 text-sm">
+              ${escapeHtml(route.origin.icao)} → ${escapeHtml(route.destination.icao)}
+            </span>
+            <span class="rounded bg-slate-800 px-1.5 py-0.5 font-mono-tech text-[11px] text-white">
+              ${escapeHtml(route.flightNumber)}
+            </span>
+          </div>
+          <span class="text-xs font-semibold text-amber-300">${escapeHtml(route.source)}</span>
+        </div>
+        <div class="flex flex-wrap items-center justify-between gap-2 font-mono-tech text-[11px] text-slate-300">
+          <span>${escapeHtml(route.aircraft)}</span>
+          <span>${formatDuration(route.durationHours)} • ${Number(route.distanceNM).toLocaleString()} NM</span>
+        </div>
+      `;
+    }
+
+    // Initialize Map (Leaflet with offline/fallback SVG capability)
+    function initMap() {
+      const mapEl = document.getElementById('mapContainer');
+      if (typeof L !== 'undefined') {
+        try {
+          leafletMap = L.map(mapEl, {
+            center: [22, 45],
+            zoom: 2,
+            minZoom: 1,
+            maxZoom: 8,
+            worldCopyJump: false,
+            attributionControl: true
+          });
+
+          const tileLayer = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+            maxZoom: 18,
+            attribution: '&copy; OpenStreetMap'
+          });
+
+          tileLayer.on('tileerror', () => {
+            document.getElementById('mapModeBadge').textContent = 'GRID / VECTOR';
+          });
+
+          tileLayer.addTo(leafletMap);
+          mapLayersGroup = L.layerGroup().addTo(leafletMap);
+          isUsingLeaflet = true;
+          return;
+        } catch (err) {
+          console.warn('Leaflet initialization fallback:', err);
+        }
+      }
+
+      // Fallback SVG vector world view if Leaflet library itself failed to load
+      isUsingLeaflet = false;
+      document.getElementById('mapModeBadge').textContent = 'VECTOR FALLBACK';
+      mapEl.innerHTML = `
+        <svg id="fallbackSvgMap" viewBox="-180 -90 360 180" preserveAspectRatio="none" class="w-full h-full bg-[#070d17]">
+          <g stroke="#1e293b" stroke-width="0.4">
+            <line x1="-180" y1="0" x2="180" y2="0" />
+            <line x1="0" y1="-90" x2="0" y2="90" />
+            <line x1="-180" y1="-45" x2="180" y2="-45" stroke-dasharray="1 2" />
+            <line x1="-180" y1="45" x2="180" y2="45" stroke-dasharray="1 2" />
+          </g>
+          <g id="fallbackRoutesLayer"></g>
+          <g id="fallbackMarkersLayer"></g>
+        </svg>
+      `;
+    }
+
+    // Plot routes & airport markers on map
+    function renderMap(routes, shouldFocusSelected = false) {
+      if (!isUsingLeaflet) {
+        renderFallbackSvgMap(routes);
+        return;
+      }
+      if (!leafletMap || !mapLayersGroup) return;
+
+      mapLayersGroup.clearLayers();
+      const boundsPoints = [];
+
+      routes.forEach((route) => {
+        const isSelected = route.id === state.selectedRouteId;
+        const arcCoords = getGreatCirclePoints(
+          route.origin.lat,
+          route.origin.lon,
+          route.destination.lat,
+          route.destination.lon,
+          44
+        );
+        const splitSegments = splitPolylineAtDateline(arcCoords);
+
+        const lineStyle = isSelected
+          ? { color: '#22d3ee', weight: 3.5, opacity: 0.96 }
+          : { color: '#38bdf8', weight: 1.5, opacity: 0.42, dashArray: route.categoryType === 'REAL_WORLD' ? '5 4' : null };
+
+        splitSegments.forEach((seg) => {
+          const poly = L.polyline(seg, lineStyle);
+          poly.on('click', () => {
+            selectRoute(route.id, false);
+          });
+          poly.bindTooltip(
+            `<strong>${escapeHtml(route.flightNumber)}</strong> (${escapeHtml(route.origin.iata)}→${escapeHtml(route.destination.iata)})<br/>${escapeHtml(route.source)} • ${formatDuration(route.durationHours)}`,
+            { direction: 'top' }
+          );
+          poly.addTo(mapLayersGroup);
+        });
+
+        // Origin & Destination Markers
+        const origMarker = L.circleMarker([route.origin.lat, route.origin.lon], {
+          radius: isSelected ? 6 : 4,
+          color: '#070b12',
+          weight: 1.5,
+          fillColor: isSelected ? '#22d3ee' : '#10b981',
+          fillOpacity: 0.95
+        });
+        origMarker.bindPopup(`<strong>${escapeHtml(route.origin.icao)} (${escapeHtml(route.origin.iata)})</strong><br/>${escapeHtml(route.origin.city)}`);
+        origMarker.on('click', () => selectRoute(route.id, false));
+        origMarker.addTo(mapLayersGroup);
+
+        const destMarker = L.circleMarker([route.destination.lat, route.destination.lon], {
+          radius: isSelected ? 6 : 4,
+          color: '#070b12',
+          weight: 1.5,
+          fillColor: isSelected ? '#f59e0b' : '#38bdf8',
+          fillOpacity: 0.95
+        });
+        destMarker.bindPopup(`<strong>${escapeHtml(route.destination.icao)} (${escapeHtml(route.destination.iata)})</strong><br/>${escapeHtml(route.destination.city)}`);
+        destMarker.on('click', () => selectRoute(route.id, false));
+        destMarker.addTo(mapLayersGroup);
+
+        if (isSelected) {
+          boundsPoints.push([route.origin.lat, route.origin.lon]);
+          boundsPoints.push([route.destination.lat, route.destination.lon]);
+        } else if (!state.selectedRouteId) {
+          boundsPoints.push([route.origin.lat, route.origin.lon]);
+          boundsPoints.push([route.destination.lat, route.destination.lon]);
+        }
+      });
+
+      if (shouldFocusSelected && boundsPoints.length >= 2) {
+        leafletMap.fitBounds(L.latLngBounds(boundsPoints), { padding: [32, 32], maxZoom: 5 });
+      }
+    }
+
+    // Fallback SVG map renderer
+    function renderFallbackSvgMap(routes) {
+      const routesLayer = document.getElementById('fallbackRoutesLayer');
+      const markersLayer = document.getElementById('fallbackMarkersLayer');
+      if (!routesLayer || !markersLayer) return;
+
+      routesLayer.innerHTML = '';
+      markersLayer.innerHTML = '';
+
+      routes.forEach((route) => {
+        const isSelected = route.id === state.selectedRouteId;
+        const arc = getGreatCirclePoints(route.origin.lat, route.origin.lon, route.destination.lat, route.destination.lon, 36);
+        const segs = splitPolylineAtDateline(arc);
+
+        segs.forEach((seg) => {
+          const pts = seg.map(([lat, lon]) => `${lon.toFixed(2)},${(-lat).toFixed(2)}`).join(' ');
+          const line = document.createElementNS('http://www.w3.org/2000/svg', 'polyline');
+          line.setAttribute('points', pts);
+          line.setAttribute('fill', 'none');
+          line.setAttribute('stroke', isSelected ? '#22d3ee' : '#38bdf8');
+          line.setAttribute('stroke-width', isSelected ? '1.4' : '0.65');
+          line.setAttribute('stroke-opacity', isSelected ? '0.95' : '0.45');
+          line.style.cursor = 'pointer';
+          line.addEventListener('click', () => selectRoute(route.id, false));
+          routesLayer.appendChild(line);
+        });
+
+        [route.origin, route.destination].forEach((ap, idx) => {
+          const c = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+          c.setAttribute('cx', ap.lon);
+          c.setAttribute('cy', -ap.lat);
+          c.setAttribute('r', isSelected ? '2.2' : '1.3');
+          c.setAttribute('fill', idx === 0 ? '#10b981' : '#f59e0b');
+          c.style.cursor = 'pointer';
+          c.addEventListener('click', () => selectRoute(route.id, false));
+          markersLayer.appendChild(c);
+        });
+      });
+    }
+
+    // Fit map view to all currently filtered routes
+    function fitMapToFiltered() {
+      const routes = getFilteredRoutes();
+      if (!isUsingLeaflet || !leafletMap || !routes.length) return;
+      const pts = [];
+      routes.forEach((r) => {
+        pts.push([r.origin.lat, r.origin.lon]);
+        pts.push([r.destination.lat, r.destination.lon]);
+      });
+      leafletMap.fitBounds(L.latLngBounds(pts), { padding: [28, 28], maxZoom: 4 });
+    }
+
+    // Select a route and optionally zoom/focus map
+    function selectRoute(routeId, shouldFocus = true) {
+      state.selectedRouteId = state.selectedRouteId === routeId && !shouldFocus ? null : routeId;
+      renderAll(shouldFocus);
+    }
+
+    // Copy formatted dispatch string to clipboard
+    function copyDispatchToClipboard(route, btnEl) {
+      const dispatchText = [
+        `IFVA DISPATCH // ${route.source}`,
+        `FLT: ${route.flightNumber} | LEG: ${route.origin.icao} (${route.origin.iata}) -> ${route.destination.icao} (${route.destination.iata})`,
+        `ACFT: ${route.aircraft} | ETE: ${formatDuration(route.durationHours)} | DIST: ${Number(route.distanceNM).toLocaleString()} NM`,
+        route.notes ? `NOTES: ${route.notes}` : ''
+      ].filter(Boolean).join('\n');
+
+      let copied = false;
+      try {
+        const ta = document.createElement('textarea');
+        ta.value = dispatchText;
+        ta.setAttribute('readonly', '');
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.select();
+        copied = document.execCommand('copy');
+        document.body.removeChild(ta);
+      } catch (err) {
+        copied = false;
+      }
+
+      if (copied) {
+        const originalText = btnEl.innerHTML;
+        btnEl.innerHTML = '<span>✓ Copied</span>';
+        btnEl.classList.add('border-emerald-400/50', 'bg-emerald-500/20', 'text-emerald-200');
+        showToast(`Copied ${route.origin.icao} → ${route.destination.icao} (${route.flightNumber}) dispatch`, 'emerald');
+        setTimeout(() => {
+          btnEl.innerHTML = originalText;
+          btnEl.classList.remove('border-emerald-400/50', 'bg-emerald-500/20', 'text-emerald-200');
+        }, 1600);
+      } else {
+        showToast('Clipboard blocked by browser—select manually if needed', 'amber');
+      }
+    }
+
+    // Escape HTML helper to prevent XSS in dynamic strings
+    function escapeHtml(str) {
+      return String(str ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+
+    // Master Render Function
+    function renderAll(shouldFocusSelected = false) {
+      syncFilterUI();
+      const filtered = getFilteredRoutes();
+
+      // If selected route got filtered out, clear selection
+      if (state.selectedRouteId && !filtered.some((r) => r.id === state.selectedRouteId)) {
+        state.selectedRouteId = null;
+      }
+
+      updateStats(filtered);
+      renderDispatchCards(filtered);
+      renderSelectedRouteBar(filtered);
+      renderMap(filtered, shouldFocusSelected);
+    }
+
+    // Bind UI events
+    function bindEvents() {
+      // Duration pills
+      document.querySelectorAll('.dur-pill').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          state.minHours = Number(btn.dataset.minHours);
+          renderAll(false);
+        });
+      });
+
+      // VA dropdown
+      document.getElementById('vaFilterSelect').addEventListener('change', (e) => {
+        state.vaFilter = e.target.value;
+        renderAll(false);
+      });
+
+      // VA quick chips
+      document.querySelectorAll('.va-chip').forEach((chip) => {
+        chip.addEventListener('click', () => {
+          state.vaFilter = chip.dataset.va;
+          renderAll(false);
+        });
+      });
+
+      // Sort dropdown
+      document.getElementById('sortSelect').addEventListener('change', (e) => {
+        state.sortBy = e.target.value;
+        renderAll(false);
+      });
+
+      // Search input
+      const searchInput = document.getElementById('searchInput');
+      searchInput.addEventListener('input', (e) => {
+        state.searchQuery = e.target.value;
+        renderAll(false);
+      });
+
+      document.getElementById('clearSearchBtn').addEventListener('click', () => {
+        state.searchQuery = '';
+        searchInput.value = '';
+        renderAll(false);
+      });
+
+      // Reset buttons (default back to 13h+)
+      const resetToDefault = () => {
+        state.minHours = 13;
+        state.vaFilter = 'ALL';
+        state.sortBy = 'duration_desc';
+        state.searchQuery = '';
+        state.selectedRouteId = null;
+        searchInput.value = '';
+        document.getElementById('sortSelect').value = 'duration_desc';
+        renderAll(false);
+        fitMapToFiltered();
+        showToast('Filters reset to default (13h+)', 'cyan');
+      };
+
+      document.getElementById('clearFiltersBtn').addEventListener('click', resetToDefault);
+      document.getElementById('emptyResetBtn').addEventListener('click', resetToDefault);
+
+      // Fit All button on map
+      document.getElementById('focusAllRoutesBtn').addEventListener('click', () => {
+        state.selectedRouteId = null;
+        renderAll(false);
+        fitMapToFiltered();
+        showToast('Map fitted to filtered routes', 'cyan');
+      });
+
+      // Modal open/close
+      const modal = document.getElementById('customRouteModal');
+      document.getElementById('openAddModalBtn').addEventListener('click', () => {
+        modal.classList.remove('hidden');
+        modal.classList.add('flex');
+      });
+
+      const closeModal = () => {
+        modal.classList.add('hidden');
+        modal.classList.remove('flex');
+      };
+
+      document.getElementById('closeModalBtn').addEventListener('click', closeModal);
+      modal.addEventListener('click', (e) => {
+        if (e.target === modal) closeModal();
+      });
+
+      // Custom route form submit
+      document.getElementById('customRouteForm').addEventListener('submit', (e) => {
+        e.preventDefault();
+        try {
+          const source = document.getElementById('crVa').value;
+          const flightNumber = document.getElementById('crFlightNo').value.trim().toUpperCase();
+          const origIcao = document.getElementById('crOrigIcao').value.trim().toUpperCase();
+          const origIata = document.getElementById('crOrigIata').value.trim().toUpperCase();
+          const origCity = document.getElementById('crOrigCity').value.trim();
+          const origLat = parseFloat(document.getElementById('crOrigLat').value);
+          const origLon = parseFloat(document.getElementById('crOrigLon').value);
+
+          const destIcao = document.getElementById('crDestIcao').value.trim().toUpperCase();
+          const destIata = document.getElementById('crDestIata').value.trim().toUpperCase();
+          const destCity = document.getElementById('crDestCity').value.trim();
+          const destLat = parseFloat(document.getElementById('crDestLat').value);
+          const destLon = parseFloat(document.getElementById('crDestLon').value);
+
+          const durationHours = parseFloat(document.getElementById('crDuration').value);
+          const aircraft = document.getElementById('crAircraft').value.trim();
+          const notes = document.getElementById('crNotes').value.trim();
+
+          if (
+            !flightNumber || !origIcao || !origIata || !origCity ||
+            Number.isNaN(origLat) || Number.isNaN(origLon) ||
+            !destIcao || !destIata || !destCity ||
+            Number.isNaN(destLat) || Number.isNaN(destLon) ||
+            Number.isNaN(durationHours) || durationHours <= 0 || !aircraft
+          ) {
+            showToast('Please enter valid values in all required fields', 'amber');
+            return;
+          }
+
+          const newRoute = {
+            id: 'custom-' + Date.now(),
+            source,
+            categoryType: source === 'Real-World Long-Haul' ? 'REAL_WORLD' : 'VA',
+            flightNumber,
+            origin: { icao: origIcao, iata: origIata, city: origCity, lat: origLat, lon: origLon },
+            destination: { icao: destIcao, iata: destIata, city: destCity, lat: destLat, lon: destLon },
+            durationHours,
+            aircraft,
+            notes: notes || 'Custom added long-haul route.',
+            isCustom: true
+          };
+
+          state.customRoutes.unshift(newRoute);
+          saveCustomRoutes(state.customRoutes);
+
+          // Ensure newly added route is visible even if duration < current filter
+          if (durationHours < state.minHours) {
+            state.minHours = 0;
+          }
+          state.selectedRouteId = newRoute.id;
+
+          e.target.reset();
+          closeModal();
+          renderAll(true);
+          showToast(`Added custom route ${origIcao} → ${destIcao} (${flightNumber})`, 'emerald');
+        } catch (err) {
+          console.error('Error adding custom route:', err);
+          showToast('Error saving custom route', 'amber');
+        }
+      });
+
+      // Clear custom routes
+      document.getElementById('clearCustomRoutesBtn').addEventListener('click', () => {
+        state.customRoutes = [];
+        saveCustomRoutes([]);
+        renderAll(false);
+        showToast('Cleared all custom routes', 'amber');
+      });
+    }
+
+    // Boot application
+    document.addEventListener('DOMContentLoaded', () => {
+      state.customRoutes = loadCustomRoutes();
+      initMap();
+      bindEvents();
+      renderAll(false);
+      fitMapToFiltered();
+    });
+  </script>
+</body>
+</html>
